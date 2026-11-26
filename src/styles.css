@@ -556,3 +556,51 @@ body {
 .commit-detail__value--mono {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
 }
+
+/* 视图切换 */
+
+.view-switcher {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-alt);
+}
+
+.view-switcher__tab {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.view-switcher__tab--active {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.board-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* 窄窗口下让路径输入框可收缩，避免切换器与主题按钮把顶栏挤出视口 */
+@media (max-width: 520px) {
+  .app__form {
+    min-width: 0;
+  }
+
+  .app__input {
+    min-width: 0;
+  }
+}

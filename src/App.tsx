@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { fetchCommitGraph } from "./api";
 import { GitGraphPane } from "./components/GitGraphPane";
 import { MoonIcon, SunIcon } from "./components/icons";
+import { ViewSwitcher, type AppView } from "./components/ViewSwitcher";
+import { useIssues } from "./hooks/useIssues";
 import type { GitCommitGraphCommit } from "./types";
 
 const PAGE_SIZE = 50;
@@ -29,6 +31,9 @@ export function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
+  const [view, setView] = useState<AppView>("graph");
+  const [githubRepo, setGithubRepo] = useState("");
+  const issuesState = useIssues(githubRepo);
 
   // 关闭/切换仓库后旧请求仍可能返回；用代号让过期结果失效。
   const generationRef = useRef(0);
@@ -137,6 +142,7 @@ export function App() {
     <div className="app">
       <header className="app__bar">
         <span className="app__brand">Git 图谱</span>
+        <ViewSwitcher value={view} onChange={setView} />
         <form className="app__form" onSubmit={handleSubmit}>
           <input
             className="app__input"
@@ -165,7 +171,11 @@ export function App() {
       </header>
 
       <main className="app__main">
-        {errorMessage ? (
+        {view === "board" ? (
+          <div className="board-placeholder">
+            看板视图构建中，仓库：{githubRepo || "未设置"}
+          </div>
+        ) : errorMessage ? (
           <div className="app__error">
             <strong>读取失败</strong>
             <p>{errorMessage}</p>
