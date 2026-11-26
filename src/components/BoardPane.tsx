@@ -58,6 +58,11 @@ export function BoardPane({
     dragRef.current = { number: issue.number, from: strategy.columnOf(issue) };
   }
 
+  function handleCardDragEnd() {
+    dragRef.current = null;
+    setDropTarget(null);
+  }
+
   function handleDragOver(event: DragEvent<HTMLDivElement>, columnId: string) {
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
@@ -72,12 +77,17 @@ export function BoardPane({
     if (!dragging || dragging.from === columnId || pendingRef.current.has(dragging.number)) {
       return;
     }
+    // 拖拽被取消后 dragRef 可能残留；用 dataTransfer 校验这次 drop 确实来自该卡片。
+    if (event.dataTransfer.getData("text/plain") !== String(dragging.number)) {
+      return;
+    }
 
     const snapshot = currentIssues;
     const target = snapshot.find((issue) => issue.number === dragging.number);
     if (!target) {
       return;
     }
+    const original = target;
 
     const patch = strategy.patchFor(target, columnId);
     const optimistic = applyPatchLocally(snapshot, dragging.number, patch);
@@ -95,7 +105,12 @@ export function BoardPane({
           : current,
       );
     } catch (caught) {
-      setIssuesOverride(snapshot);
+      // 只回滚这一张卡，避免把其它卡片的乐观结果一起覆盖回旧值。
+      setIssuesOverride((current) =>
+        (current ?? snapshot).map((issue) =>
+          issue.number === dragging.number ? original : issue,
+        ),
+      );
       setActionError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       pendingRef.current.delete(dragging.number);
@@ -160,6 +175,7 @@ export function BoardPane({
               onDragLeave={() => setDropTarget(null)}
               onDrop={(event, id) => void handleDrop(event, id)}
               onCardDragStart={handleCardDragStart}
+              onCardDragEnd={handleCardDragEnd}
             />
           ))}
         </div>

@@ -18,6 +18,20 @@ describe("mapGhError", () => {
     expect(error.statusCode).toBe(401);
   });
 
+  it("识别无写入权限并返回 403 中文提示", () => {
+    const error = mapGhError("gh: Must have admin rights to Repository. (HTTP 403)");
+    expect(error.statusCode).toBe(403);
+    expect(error.message).toBe("没有权限修改该仓库的 issue，请确认 gh 账号对该仓库有写入权限");
+  });
+
+  it("识别 422 校验失败并返回中文提示", () => {
+    const error = mapGhError("Validation Failed (HTTP 422)");
+    expect(error.statusCode).toBe(422);
+    expect(error.message).toBe(
+      "GitHub 拒绝了这次修改（可能是目标标签不存在），请检查仓库标签",
+    );
+  });
+
   it("识别仓库不存在并返回 404", () => {
     const error = mapGhError("Could not resolve to a Repository with the name 'a/b'");
     expect(error.statusCode).toBe(404);

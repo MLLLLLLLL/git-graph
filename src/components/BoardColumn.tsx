@@ -11,6 +11,7 @@ export function BoardColumn({
   onDragLeave,
   onDrop,
   onCardDragStart,
+  onCardDragEnd,
 }: {
   column: BoardColumnModel;
   issues: GhIssue[];
@@ -19,6 +20,7 @@ export function BoardColumn({
   onDragLeave: () => void;
   onDrop: (event: DragEvent<HTMLDivElement>, columnId: string) => void;
   onCardDragStart: (event: DragEvent<HTMLDivElement>, issue: GhIssue) => void;
+  onCardDragEnd: () => void;
 }) {
   return (
     <div
@@ -33,7 +35,12 @@ export function BoardColumn({
       </div>
       <div className="board-column__body">
         {issues.map((issue) => (
-          <IssueCard key={issue.number} issue={issue} onDragStart={onCardDragStart} />
+          <IssueCard
+            key={issue.number}
+            issue={issue}
+            onDragStart={onCardDragStart}
+            onDragEnd={onCardDragEnd}
+          />
         ))}
       </div>
     </div>

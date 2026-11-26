@@ -4,15 +4,18 @@ import type { GhIssue } from "../typesGithub";
 export function IssueCard({
   issue,
   onDragStart,
+  onDragEnd,
 }: {
   issue: GhIssue;
   onDragStart: (event: DragEvent<HTMLDivElement>, issue: GhIssue) => void;
+  onDragEnd: () => void;
 }) {
   return (
     <div
       className="issue-card"
       draggable
       onDragStart={(event) => onDragStart(event, issue)}
+      onDragEnd={onDragEnd}
       title={issue.title}
     >
       <div className="issue-card__title">{issue.title}</div>

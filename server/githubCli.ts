@@ -30,6 +30,12 @@ export function mapGhError(stderr: string, code?: string): GitHubError {
   ) {
     return new GitHubError("gh 未登录或凭证无效，请执行 gh auth login", 401);
   }
+  if (lower.includes("admin rights") || lower.includes("must have admin")) {
+    return new GitHubError("没有权限修改该仓库的 issue，请确认 gh 账号对该仓库有写入权限", 403);
+  }
+  if (lower.includes("validation failed") || lower.includes("http 422")) {
+    return new GitHubError("GitHub 拒绝了这次修改（可能是目标标签不存在），请检查仓库标签", 422);
+  }
   if (lower.includes("required scopes") || lower.includes("insufficient_scopes")) {
     return new GitHubError("token 权限不足，请检查 gh 的 scopes", 403);
   }

@@ -19,6 +19,10 @@ function parseNumberParam(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
 function resolveRepoParam(value: unknown): string {
   const repo = typeof value === "string" ? value.trim() : "";
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
@@ -90,11 +94,24 @@ app.patch("/api/github/issues/:number", async (req, res) => {
       return;
     }
     const body = (req.body ?? {}) as {
-      state?: "open" | "closed";
-      addLabels?: string[];
-      removeLabels?: string[];
+      state?: unknown;
+      addLabels?: unknown;
+      removeLabels?: unknown;
     };
-    const updated = await patchIssue(repo, issueNumber, body);
+    const state = body.state === "open" || body.state === "closed" ? body.state : undefined;
+    if (
+      (body.state !== undefined && state === undefined) ||
+      (body.addLabels !== undefined && !isStringArray(body.addLabels)) ||
+      (body.removeLabels !== undefined && !isStringArray(body.removeLabels))
+    ) {
+      res.status(400).json({ error: "请求体不合法" });
+      return;
+    }
+    const updated = await patchIssue(repo, issueNumber, {
+      state,
+      addLabels: body.addLabels as string[] | undefined,
+      removeLabels: body.removeLabels as string[] | undefined,
+    });
     res.json(updated);
   } catch (error) {
     respondGitHubError(res, error);
