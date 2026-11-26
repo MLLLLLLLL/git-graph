@@ -1,9 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchCommitGraph } from "./api";
 import { GitGraphPane } from "./components/GitGraphPane";
+import { MoonIcon, SunIcon } from "./components/icons";
 import type { GitCommitGraphCommit } from "./types";
 
 const PAGE_SIZE = 50;
+
+type Theme = "dark" | "light";
+
+const THEME_STORAGE_KEY = "git-graph-theme";
+
+function readStoredTheme(): Theme {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
 
 export function App() {
   const [pathInput, setPathInput] = useState("");
@@ -15,6 +28,7 @@ export function App() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>(readStoredTheme);
 
   // 关闭/切换仓库后旧请求仍可能返回；用代号让过期结果失效。
   const generationRef = useRef(0);
@@ -49,6 +63,15 @@ export function App() {
       }
     }
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // 隐私模式下写入会抛错，主题仍然在当前会话生效。
+    }
+  }, [theme]);
 
   useEffect(() => {
     void loadInitial("");
@@ -126,6 +149,19 @@ export function App() {
             打开
           </button>
         </form>
+        <button
+          type="button"
+          className="theme-toggle"
+          title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+          aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+          onClick={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
+        >
+          {theme === "dark" ? (
+            <SunIcon className="theme-toggle__icon" />
+          ) : (
+            <MoonIcon className="theme-toggle__icon" />
+          )}
+        </button>
       </header>
 
       <main className="app__main">

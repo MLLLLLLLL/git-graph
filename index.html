@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Git 图谱</title>
+    <script>
+      // 在 React 挂载前套用已保存的主题，避免首帧闪一下深色。
+      try {
+        if (localStorage.getItem("git-graph-theme") === "light") {
+          document.documentElement.dataset.theme = "light";
+        }
+      } catch {
+        /* localStorage 不可用时按默认深色渲染 */
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
