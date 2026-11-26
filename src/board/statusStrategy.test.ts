@@ -25,11 +25,12 @@ function makeIssue(overrides: Partial<GhIssue>): GhIssue {
 describe("label 策略", () => {
   const strategy = createStatusStrategy({ kind: "label", prefix: "status:" });
 
-  it("固定三列", () => {
+  it("包含未分类列", () => {
     expect(strategy.columns.map((column) => column.id)).toEqual([
       "status:todo",
       "status:in-progress",
       "status:done",
+      "none",
     ]);
   });
 

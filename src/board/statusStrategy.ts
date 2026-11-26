@@ -29,11 +29,11 @@ function labelColumns(prefix: string): BoardColumn[] {
 }
 
 function createLabelStrategy(prefix: string): StatusStrategy {
-  const known = new Set(labelColumns(prefix).map((column) => column.id));
+  const columns = labelColumns(prefix);
+  const known = new Set(columns.map((column) => column.id));
 
   return {
-    // "none" 只作为归列与拖拽目标的虚拟列 id，不渲染成实际看板列
-    columns: labelColumns(prefix),
+    columns: [...columns, NONE_COLUMN],
     columnOf(issue) {
       const match = issue.labels.find(
         (label) => label.name.startsWith(prefix) && known.has(label.name),
@@ -57,7 +57,7 @@ function createLabelStrategy(prefix: string): StatusStrategy {
 
 function createStateStrategy(): StatusStrategy {
   return {
-    columns: STATE_COLUMNS,
+    columns: [...STATE_COLUMNS],
     columnOf(issue) {
       return issue.state;
     },
