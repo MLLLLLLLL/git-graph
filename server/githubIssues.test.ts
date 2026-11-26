@@ -10,7 +10,7 @@ vi.mock("./githubCli", () => ({
 }));
 
 import { runGhApi } from "./githubCli";
-import { listIssues, normalizeIssue } from "./githubIssues";
+import { listIssues, normalizeIssue, patchIssue } from "./githubIssues";
 
 const mockRunGhApi = vi.mocked(runGhApi);
 
@@ -140,6 +140,81 @@ describe("listIssues 分页补位", () => {
     expect(mockRunGhApi).toHaveBeenCalledTimes(3);
     expect(result.issues).toHaveLength(0);
     expect(result.hasMore).toBe(true);
+  });
+});
+
+describe("patchIssue", () => {
+  beforeEach(() => {
+    mockRunGhApi.mockReset();
+  });
+
+  it("先读当前标签，再提交合并后的完整数组", async () => {
+    mockRunGhApi
+      .mockResolvedValueOnce({
+        ...rawIssue,
+        labels: [
+          { name: "status:todo", color: "111111", description: null },
+          { name: "bug", color: "d73a4a", description: null },
+        ],
+      })
+      .mockResolvedValueOnce({
+        ...rawIssue,
+        labels: [
+          { name: "bug", color: "d73a4a", description: null },
+          { name: "status:done", color: "222222", description: null },
+        ],
+      });
+
+    const updated = await patchIssue("o/r", 12, {
+      addLabels: ["status:done"],
+      removeLabels: ["status:todo"],
+    });
+
+    expect(mockRunGhApi).toHaveBeenNthCalledWith(1, ["repos/o/r/issues/12"]);
+    expect(mockRunGhApi).toHaveBeenNthCalledWith(2, [
+      "repos/o/r/issues/12",
+      "--method",
+      "PATCH",
+      "-f",
+      "labels[]=bug",
+      "-f",
+      "labels[]=status:done",
+    ]);
+    expect(updated.labels.map((label) => label.name)).toEqual(["bug", "status:done"]);
+  });
+
+  it("清空全部标签时用不带值的 labels[] 发送空数组", async () => {
+    mockRunGhApi
+      .mockResolvedValueOnce({
+        ...rawIssue,
+        labels: [{ name: "status:todo", color: "111111", description: null }],
+      })
+      .mockResolvedValueOnce({ ...rawIssue, labels: [] });
+
+    await patchIssue("o/r", 12, { removeLabels: ["status:todo"] });
+
+    expect(mockRunGhApi).toHaveBeenNthCalledWith(2, [
+      "repos/o/r/issues/12",
+      "--method",
+      "PATCH",
+      "-f",
+      "labels[]",
+    ]);
+  });
+
+  it("只改状态时只发一次 PATCH", async () => {
+    mockRunGhApi.mockResolvedValueOnce({ ...rawIssue, state: "open", closed_at: null });
+
+    await patchIssue("o/r", 12, { state: "open" });
+
+    expect(mockRunGhApi).toHaveBeenCalledTimes(1);
+    expect(mockRunGhApi).toHaveBeenCalledWith([
+      "repos/o/r/issues/12",
+      "--method",
+      "PATCH",
+      "-f",
+      "state=open",
+    ]);
   });
 });
 

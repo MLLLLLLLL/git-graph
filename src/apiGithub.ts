@@ -1,4 +1,4 @@
-import type { GhIssuePage, GitHubStatus } from "./typesGithub";
+import type { GhIssue, GhIssuePage, GitHubStatus, IssuePatch } from "./typesGithub";
 
 async function readError(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -32,4 +32,21 @@ export async function fetchIssues(
     throw new Error(await readError(response));
   }
   return (await response.json()) as GhIssuePage;
+}
+
+export async function patchIssue(
+  repo: string,
+  issueNumber: number,
+  patch: IssuePatch,
+): Promise<GhIssue> {
+  const params = new URLSearchParams({ repo });
+  const response = await fetch(`/api/github/issues/${issueNumber}?${params.toString()}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return (await response.json()) as GhIssue;
 }

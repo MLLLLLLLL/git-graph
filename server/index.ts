@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { getCommitGraph, GitGraphError } from "./gitGraph";
 import { GitHubError } from "./githubCli";
-import { getStatus, listIssues } from "./githubIssues";
+import { getStatus, listIssues, patchIssue } from "./githubIssues";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 不用 PORT：开发服务器会注入 PORT 来指定前端端口，会与 API 端口冲突。
@@ -76,6 +76,26 @@ app.get("/api/github/issues", async (req, res) => {
     const perPage = Math.min(100, Math.max(1, parseNumberParam(req.query.perPage) ?? 100));
     const result = await listIssues(repo, page, perPage);
     res.json(result);
+  } catch (error) {
+    respondGitHubError(res, error);
+  }
+});
+
+app.patch("/api/github/issues/:number", async (req, res) => {
+  try {
+    const repo = resolveRepoParam(req.query.repo);
+    const issueNumber = Number(req.params.number);
+    if (!Number.isInteger(issueNumber) || issueNumber <= 0) {
+      res.status(400).json({ error: "issue 编号不合法" });
+      return;
+    }
+    const body = (req.body ?? {}) as {
+      state?: "open" | "closed";
+      addLabels?: string[];
+      removeLabels?: string[];
+    };
+    const updated = await patchIssue(repo, issueNumber, body);
+    res.json(updated);
   } catch (error) {
     respondGitHubError(res, error);
   }

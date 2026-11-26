@@ -1,6 +1,13 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { GhIssue, GhIssuePage, GhLabel, GhMilestone, GitHubStatus } from "../src/typesGithub";
+import type {
+  GhIssue,
+  GhIssuePage,
+  GhLabel,
+  GhMilestone,
+  GitHubStatus,
+  IssuePatch,
+} from "../src/typesGithub";
 import { runGhApi } from "./githubCli";
 import { GitHubError } from "./githubCli";
 
@@ -129,4 +136,39 @@ function parseScopes(text: string): string[] {
     .split(",")
     .map((scope) => scope.trim().replace(/^'|'$/g, "").replace(/"/g, ""))
     .filter(Boolean);
+}
+
+export async function patchIssue(
+  repo: string,
+  issueNumber: number,
+  patch: IssuePatch,
+): Promise<GhIssue> {
+  const args = [`repos/${repo}/issues/${issueNumber}`, "--method", "PATCH"];
+
+  if (patch.state) {
+    args.push("-f", `state=${patch.state}`);
+  }
+
+  const hasLabelChange =
+    (patch.addLabels?.length ?? 0) > 0 || (patch.removeLabels?.length ?? 0) > 0;
+
+  if (hasLabelChange) {
+    // GitHub 的 PATCH 会整体替换 labels 数组，必须先读当前标签再合并。
+    const current = await runGhApi<RawIssue>([`repos/${repo}/issues/${issueNumber}`]);
+    const kept = current.labels
+      .map((label) => label.name)
+      .filter((name) => !(patch.removeLabels ?? []).includes(name));
+    const merged = Array.from(new Set([...kept, ...(patch.addLabels ?? [])]));
+    if (merged.length === 0) {
+      // gh 用不带值的 key[] 表示空数组；否则清空全部标签时不会带上 labels 字段。
+      args.push("-f", "labels[]");
+    } else {
+      for (const label of merged) {
+        args.push("-f", `labels[]=${label}`);
+      }
+    }
+  }
+
+  const updated = await runGhApi<RawIssue>(args);
+  return normalizeIssue(updated);
 }

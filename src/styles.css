@@ -625,6 +625,14 @@ body {
   font-size: 13px;
 }
 
+.board-pane__action-error {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--selected);
+  color: var(--text);
+  font-size: 12px;
+}
+
 .board-column {
   display: flex;
   flex: 0 0 280px;
@@ -633,6 +641,11 @@ body {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--panel);
+}
+
+.board-column--over {
+  border-color: var(--accent);
+  background: var(--hover);
 }
 
 .board-column__head {
