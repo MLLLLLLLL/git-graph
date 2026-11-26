@@ -43,9 +43,15 @@ describe("mapGhError", () => {
     expect(error.message).toContain("gh");
   });
 
-  it("其它错误返回 502 并保留原文", () => {
+  it("识别超时并返回 504 中文提示", () => {
+    const error = mapGhError("", "ETIMEDOUT");
+    expect(error.statusCode).toBe(504);
+    expect(error.message).toBe("GitHub 请求超时，请稍后重试");
+  });
+
+  it("其它错误返回 502 并带中文前缀", () => {
     const error = mapGhError("boom");
     expect(error.statusCode).toBe(502);
-    expect(error.message).toBe("boom");
+    expect(error.message).toBe("调用 GitHub 失败：boom");
   });
 });

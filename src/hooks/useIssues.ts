@@ -32,16 +32,19 @@ export function useIssues(repo: string): UseIssuesResult {
     setError(null);
 
     try {
-      const [nextStatus, page] = await Promise.all([
-        fetchGitHubStatus(repo),
+      const [issuesResult, statusResult] = await Promise.allSettled([
         fetchIssues(repo),
+        fetchGitHubStatus(repo),
       ]);
       if (generation !== generationRef.current) {
         return;
       }
-      setStatus(nextStatus);
-      setIssues(page.issues);
-      if (!nextStatus.authenticated) {
+      if (issuesResult.status === "rejected") {
+        throw issuesResult.reason;
+      }
+      setStatus(statusResult.status === "fulfilled" ? statusResult.value : null);
+      setIssues(issuesResult.value.issues);
+      if (statusResult.status === "fulfilled" && !statusResult.value.authenticated) {
         setError("gh 未登录，请先执行 gh auth login");
       }
     } catch (caught) {

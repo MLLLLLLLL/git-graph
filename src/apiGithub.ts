@@ -5,16 +5,25 @@ async function readError(response: Response): Promise<string> {
   return body?.error ?? `请求失败（${response.status}）`;
 }
 
+async function requestJson<T>(input: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(input, init);
+  } catch {
+    throw new Error("网络请求失败，请检查网络或 API 服务是否在运行");
+  }
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return (await response.json()) as T;
+}
+
 export async function fetchGitHubStatus(repo: string): Promise<GitHubStatus> {
   const params = new URLSearchParams();
   if (repo) {
     params.set("repo", repo);
   }
-  const response = await fetch(`/api/github/status?${params.toString()}`);
-  if (!response.ok) {
-    throw new Error(await readError(response));
-  }
-  return (await response.json()) as GitHubStatus;
+  return requestJson<GitHubStatus>(`/api/github/status?${params.toString()}`);
 }
 
 export async function fetchIssues(
@@ -27,11 +36,7 @@ export async function fetchIssues(
     page: String(page),
     perPage: String(perPage),
   });
-  const response = await fetch(`/api/github/issues?${params.toString()}`);
-  if (!response.ok) {
-    throw new Error(await readError(response));
-  }
-  return (await response.json()) as GhIssuePage;
+  return requestJson<GhIssuePage>(`/api/github/issues?${params.toString()}`);
 }
 
 export interface CreateIssueInput {
@@ -42,15 +47,11 @@ export interface CreateIssueInput {
 
 export async function createIssue(repo: string, input: CreateIssueInput): Promise<GhIssue> {
   const params = new URLSearchParams({ repo });
-  const response = await fetch(`/api/github/issues?${params.toString()}`, {
+  return requestJson<GhIssue>(`/api/github/issues?${params.toString()}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  if (!response.ok) {
-    throw new Error(await readError(response));
-  }
-  return (await response.json()) as GhIssue;
 }
 
 export async function patchIssue(
@@ -59,13 +60,9 @@ export async function patchIssue(
   patch: IssuePatch,
 ): Promise<GhIssue> {
   const params = new URLSearchParams({ repo });
-  const response = await fetch(`/api/github/issues/${issueNumber}?${params.toString()}`, {
+  return requestJson<GhIssue>(`/api/github/issues/${issueNumber}?${params.toString()}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patch),
   });
-  if (!response.ok) {
-    throw new Error(await readError(response));
-  }
-  return (await response.json()) as GhIssue;
 }

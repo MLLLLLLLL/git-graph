@@ -17,6 +17,9 @@ export function mapGhError(stderr: string, code?: string): GitHubError {
   if (code === "ENOENT") {
     return new GitHubError("gh 命令不可用，请先安装 GitHub CLI 并执行 gh auth login", 500);
   }
+  if (code === "ETIMEDOUT" || code === "ABORT_ERR") {
+    return new GitHubError("GitHub 请求超时，请稍后重试", 504);
+  }
 
   const lower = stderr.toLowerCase();
   if (lower.includes("rate limit")) {
@@ -47,7 +50,11 @@ export function mapGhError(stderr: string, code?: string): GitHubError {
     return new GitHubError("仓库不存在或无权访问", 404);
   }
 
-  return new GitHubError(stderr.trim() || "调用 GitHub 失败", 502);
+  const trimmed = stderr.trim();
+  return new GitHubError(
+    trimmed ? `调用 GitHub 失败：${trimmed}` : "调用 GitHub 失败，请稍后重试",
+    502,
+  );
 }
 
 function buildEnv(): NodeJS.ProcessEnv {
@@ -88,7 +95,13 @@ async function run(args: string[]): Promise<string> {
     });
     return stdout;
   } catch (error) {
-    throw mapGhError(readStderr(error), readCode(error));
+    const code = readCode(error);
+    const killed = Boolean((error as { killed?: boolean }).killed);
+    const signal = (error as { signal?: string }).signal;
+    if (killed || signal === "SIGTERM") {
+      throw new GitHubError("GitHub 请求超时，请稍后重试", 504);
+    }
+    throw mapGhError(readStderr(error), code);
   }
 }
 

@@ -170,28 +170,31 @@ export function App() {
       </header>
 
       <main className="app__main">
-        {view === "board" ? (
-          <BoardPane repo={githubRepo} onRepoChange={setGithubRepo} />
-        ) : errorMessage ? (
-          <div className="app__error">
-            <strong>读取失败</strong>
-            <p>{errorMessage}</p>
-          </div>
-        ) : loading ? (
-          <div className="app__loading">正在读取 Git 历史…</div>
-        ) : (
-          <GitGraphPane
-            commits={commits}
-            repoRoot={repoRoot}
-            hasMore={hasMore}
-            loadingMore={loadingMore}
-            refreshing={refreshing}
-            selectedCommitHash={selectedCommitHash}
-            onSelectCommit={setSelectedCommitHash}
-            onLoadMore={loadMore}
-            onRefresh={refresh}
-          />
-        )}
+        <div className="view-panel" style={{ display: view === "graph" ? "flex" : "none" }}>
+          {errorMessage ? (
+            <div className="app__error">
+              <strong>读取失败</strong>
+              <p>{errorMessage}</p>
+            </div>
+          ) : loading ? (
+            <div className="app__loading">正在读取 Git 历史…</div>
+          ) : (
+            <GitGraphPane
+              commits={commits}
+              repoRoot={repoRoot}
+              hasMore={hasMore}
+              loadingMore={loadingMore}
+              refreshing={refreshing}
+              selectedCommitHash={selectedCommitHash}
+              onSelectCommit={setSelectedCommitHash}
+              onLoadMore={loadMore}
+              onRefresh={refresh}
+            />
+          )}
+        </div>
+        <div className="view-panel" style={{ display: view === "board" ? "flex" : "none" }}>
+          <BoardPane key={githubRepo} repo={githubRepo} onRepoChange={setGithubRepo} />
+        </div>
       </main>
     </div>
   );

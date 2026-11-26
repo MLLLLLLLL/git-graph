@@ -105,14 +105,15 @@ export function BoardPane({
           ? current.map((issue) => (issue.number === updated.number ? updated : issue))
           : current,
       );
-    } catch (caught) {
-      // 只回滚这一张卡，避免把其它卡片的乐观结果一起覆盖回旧值。
+    } catch (error) {
+      // 只回滚这一张卡，避免把其它卡片的乐观结果一起覆盖回旧值；
+      // override 已被清空（切仓库 / 刷新）时保持为 null，绝不能回退到旧仓库的 snapshot。
       setIssuesOverride((current) =>
-        (current ?? snapshot).map((issue) =>
-          issue.number === dragging.number ? original : issue,
-        ),
+        current
+          ? current.map((issue) => (issue.number === dragging.number ? original : issue))
+          : null,
       );
-      setActionError(caught instanceof Error ? caught.message : String(caught));
+      setActionError(error instanceof Error ? error.message : String(error));
     } finally {
       pendingRef.current.delete(dragging.number);
     }
@@ -168,7 +169,9 @@ export function BoardPane({
 
       {actionError ? <div className="board-pane__action-error">{actionError}</div> : null}
 
-      {error ? (
+      {!repo.trim() ? (
+        <div className="board-pane__message">输入 owner/repo 后加载 issue</div>
+      ) : error ? (
         <div className="board-pane__message">{error}</div>
       ) : loading ? (
         <div className="board-pane__message">正在读取 issue…</div>
