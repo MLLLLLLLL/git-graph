@@ -63,18 +63,36 @@ export function normalizeIssue(raw: RawIssue): GhIssue {
   };
 }
 
+const MAX_FETCH_ROUNDS = 3;
+
 export async function listIssues(
   repo: string,
   page: number,
   perPage: number,
 ): Promise<GhIssuePage> {
-  const raw = await runGhApi<RawIssue[]>([
-    `repos/${repo}/issues?state=all&per_page=${perPage}&page=${page}`,
-  ]);
-  const visible = raw.filter((item) => !item.pull_request);
+  const collected: GhIssue[] = [];
+  let apiPage = Math.max(1, Math.floor(page));
+  let exhausted = false;
+
+  for (let round = 0; round < MAX_FETCH_ROUNDS; round++) {
+    const raw = await runGhApi<RawIssue[]>([
+      `repos/${repo}/issues?state=all&per_page=100&page=${apiPage}`,
+    ]);
+    exhausted = raw.length < 100;
+    for (const item of raw) {
+      if (!item.pull_request) {
+        collected.push(normalizeIssue(item));
+      }
+    }
+    apiPage += 1;
+    if (exhausted || collected.length >= perPage) {
+      break;
+    }
+  }
+
   return {
-    issues: visible.map(normalizeIssue),
-    hasMore: raw.length === perPage,
+    issues: collected.slice(0, perPage),
+    hasMore: !exhausted || collected.length > perPage,
   };
 }
 

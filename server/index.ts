@@ -72,7 +72,7 @@ app.get("/api/github/status", async (req, res) => {
 app.get("/api/github/issues", async (req, res) => {
   try {
     const repo = resolveRepoParam(req.query.repo);
-    const page = parseNumberParam(req.query.page) ?? 1;
+    const page = Math.max(1, parseNumberParam(req.query.page) ?? 1);
     const perPage = Math.min(100, Math.max(1, parseNumberParam(req.query.perPage) ?? 100));
     const result = await listIssues(repo, page, perPage);
     res.json(result);
