@@ -24,7 +24,10 @@ export function IssueComposer({
         className="app__open issue-composer__toggle"
         disabled={!canCreate}
         title={canCreate ? undefined : "请先加载仓库"}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
       >
         新建 issue
       </button>
@@ -78,7 +81,15 @@ export function IssueComposer({
         >
           {submitting ? "提交中…" : "创建"}
         </button>
-        <button type="button" className="app__open" onClick={() => setOpen(false)}>
+        <button
+          type="button"
+          className="app__open"
+          disabled={submitting}
+          onClick={() => {
+            setError(null);
+            setOpen(false);
+          }}
+        >
           取消
         </button>
       </div>

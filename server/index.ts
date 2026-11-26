@@ -121,11 +121,19 @@ app.patch("/api/github/issues/:number", async (req, res) => {
 app.post("/api/github/issues", async (req, res) => {
   try {
     const repo = resolveRepoParam(req.query.repo);
-    const body = req.body as { title?: string; body?: string; labels?: string[] };
+    const body = req.body as { title?: unknown; body?: unknown; labels?: unknown };
+    if (
+      typeof body?.title !== "string" ||
+      (body.body !== undefined && typeof body.body !== "string") ||
+      (body.labels !== undefined && !isStringArray(body.labels))
+    ) {
+      res.status(400).json({ error: "请求体不合法" });
+      return;
+    }
     const created = await createIssue(repo, {
-      title: String(body?.title ?? ""),
-      body: body?.body,
-      labels: body?.labels,
+      title: body.title,
+      body: body.body,
+      labels: body.labels,
     });
     res.status(201).json(created);
   } catch (error) {

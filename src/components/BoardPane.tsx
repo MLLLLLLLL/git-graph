@@ -157,6 +157,7 @@ export function BoardPane({
       </div>
 
       <IssueComposer
+        key={repo}
         repo={repo}
         onCreated={() => {
           // 新建后丢弃本地拖拽结果，重新从服务端拉一遍列表（新 issue 默认在最前）。
