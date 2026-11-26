@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchGitHubStatus, fetchIssues } from "../apiGithub";
+import type { GhIssue, GitHubStatus } from "../typesGithub";
+
+export interface UseIssuesResult {
+  issues: GhIssue[];
+  status: GitHubStatus | null;
+  loading: boolean;
+  error: string | null;
+  reload: () => Promise<void>;
+}
+
+export function useIssues(repo: string): UseIssuesResult {
+  const [issues, setIssues] = useState<GhIssue[]>([]);
+  const [status, setStatus] = useState<GitHubStatus | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const generationRef = useRef(0);
+
+  const load = useCallback(async () => {
+    const generation = ++generationRef.current;
+
+    if (!repo) {
+      setIssues([]);
+      setStatus(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const [nextStatus, page] = await Promise.all([
+        fetchGitHubStatus(repo),
+        fetchIssues(repo),
+      ]);
+      if (generation !== generationRef.current) {
+        return;
+      }
+      setStatus(nextStatus);
+      setIssues(page.issues);
+      if (!nextStatus.authenticated) {
+        setError("gh 未登录，请先执行 gh auth login");
+      }
+    } catch (caught) {
+      if (generation !== generationRef.current) {
+        return;
+      }
+      setIssues([]);
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      if (generation === generationRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [repo]);
+
+  useEffect(() => {
+    void load();
+    return () => {
+      generationRef.current += 1;
+    };
+  }, [load]);
+
+  return { issues, status, loading, error, reload: load };
+}
