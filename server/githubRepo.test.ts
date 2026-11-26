@@ -30,6 +30,13 @@ describe("parseGitHubRemote", () => {
     });
   });
 
+  it("解析带尾斜杠的 https 形式", () => {
+    expect(parseGitHubRemote("https://github.com/zai-org/ZCode.git/")).toEqual({
+      owner: "zai-org",
+      repo: "ZCode",
+    });
+  });
+
   it("非 GitHub 主机返回 null", () => {
     expect(parseGitHubRemote("https://gitlab.com/a/b.git")).toBeNull();
   });

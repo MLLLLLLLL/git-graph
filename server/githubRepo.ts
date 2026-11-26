@@ -4,7 +4,7 @@ export interface ParsedRepo {
 }
 
 function stripRepo(value: string): string {
-  return value.replace(/\.git$/, "").replace(/\/+$/, "");
+  return value.replace(/\/+$/, "").replace(/\.git$/, "");
 }
 
 export function parseGitHubRemote(url: string): ParsedRepo | null {
