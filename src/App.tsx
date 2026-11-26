@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchCommitGraph } from "./api";
+import { BoardPane } from "./components/BoardPane";
 import { GitGraphPane } from "./components/GitGraphPane";
 import { MoonIcon, SunIcon } from "./components/icons";
 import { ViewSwitcher, type AppView } from "./components/ViewSwitcher";
-import { useIssues } from "./hooks/useIssues";
 import type { GitCommitGraphCommit } from "./types";
 
 const PAGE_SIZE = 50;
@@ -33,7 +33,6 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const [view, setView] = useState<AppView>("graph");
   const [githubRepo, setGithubRepo] = useState("");
-  const issuesState = useIssues(githubRepo);
 
   // 关闭/切换仓库后旧请求仍可能返回；用代号让过期结果失效。
   const generationRef = useRef(0);
@@ -172,9 +171,7 @@ export function App() {
 
       <main className="app__main">
         {view === "board" ? (
-          <div className="board-placeholder">
-            看板视图构建中，仓库：{githubRepo || "未设置"}
-          </div>
+          <BoardPane repo={githubRepo} onRepoChange={setGithubRepo} />
         ) : errorMessage ? (
           <div className="app__error">
             <strong>读取失败</strong>
