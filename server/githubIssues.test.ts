@@ -10,7 +10,7 @@ vi.mock("./githubCli", () => ({
 }));
 
 import { runGhApi } from "./githubCli";
-import { listIssues, normalizeIssue, patchIssue } from "./githubIssues";
+import { createIssue, listIssues, normalizeIssue, patchIssue } from "./githubIssues";
 
 const mockRunGhApi = vi.mocked(runGhApi);
 
@@ -140,6 +140,62 @@ describe("listIssues 分页补位", () => {
     expect(mockRunGhApi).toHaveBeenCalledTimes(3);
     expect(result.issues).toHaveLength(0);
     expect(result.hasMore).toBe(true);
+  });
+});
+
+describe("createIssue", () => {
+  beforeEach(() => {
+    mockRunGhApi.mockReset();
+  });
+
+  it("按 gh 语法拼装 title、body 与 labels[]", async () => {
+    mockRunGhApi.mockResolvedValueOnce({ ...rawIssue, number: 99 });
+
+    const created = await createIssue("o/r", {
+      title: "  新 issue  ",
+      body: "正文\n第二行",
+      labels: ["bug", "status:todo"],
+    });
+
+    expect(mockRunGhApi).toHaveBeenCalledWith([
+      "repos/o/r/issues",
+      "--method",
+      "POST",
+      "-f",
+      "title=新 issue",
+      "-f",
+      "body=正文\n第二行",
+      "-f",
+      "labels[]=bug",
+      "-f",
+      "labels[]=status:todo",
+    ]);
+    expect(created.number).toBe(99);
+  });
+
+  it("标题为空或只有空白时抛 400 且不发请求", async () => {
+    await expect(createIssue("o/r", { title: "   " })).rejects.toMatchObject({
+      message: "issue 标题不能为空",
+      statusCode: 400,
+    });
+    await expect(createIssue("o/r", { title: "" })).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    expect(mockRunGhApi).not.toHaveBeenCalled();
+  });
+
+  it("body 为空时不发送 body 字段", async () => {
+    mockRunGhApi.mockResolvedValueOnce(rawIssue);
+
+    await createIssue("o/r", { title: "只有标题", body: "  " });
+
+    expect(mockRunGhApi).toHaveBeenCalledWith([
+      "repos/o/r/issues",
+      "--method",
+      "POST",
+      "-f",
+      "title=只有标题",
+    ]);
   });
 });
 

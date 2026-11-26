@@ -718,6 +718,44 @@ body {
   line-height: 16px;
 }
 
+/* 新建 issue */
+
+.issue-composer__toggle {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin: 8px 12px;
+}
+
+.issue-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.issue-composer__body {
+  min-height: 60px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.issue-composer__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.issue-composer__error {
+  color: #f7768e;
+  font-size: 12px;
+}
+
 /* 窄窗口下让路径输入框可收缩，避免切换器与主题按钮把顶栏挤出视口 */
 @media (max-width: 520px) {
   .app__form {

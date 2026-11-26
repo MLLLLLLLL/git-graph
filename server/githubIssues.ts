@@ -138,6 +138,30 @@ function parseScopes(text: string): string[] {
     .filter(Boolean);
 }
 
+export interface CreateIssueInput {
+  title: string;
+  body?: string;
+  labels?: string[];
+}
+
+export async function createIssue(repo: string, input: CreateIssueInput): Promise<GhIssue> {
+  const title = input.title.trim();
+  if (!title) {
+    throw new GitHubError("issue 标题不能为空", 400);
+  }
+
+  const args = [`repos/${repo}/issues`, "--method", "POST", "-f", `title=${title}`];
+  if (input.body?.trim()) {
+    args.push("-f", `body=${input.body}`);
+  }
+  for (const label of input.labels ?? []) {
+    args.push("-f", `labels[]=${label}`);
+  }
+
+  const created = await runGhApi<RawIssue>(args);
+  return normalizeIssue(created);
+}
+
 export async function patchIssue(
   repo: string,
   issueNumber: number,

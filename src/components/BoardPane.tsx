@@ -5,6 +5,7 @@ import { createStatusStrategy, type StatusSource } from "../board/statusStrategy
 import { useIssues } from "../hooks/useIssues";
 import type { GhIssue, IssuePatch } from "../typesGithub";
 import { BoardColumn } from "./BoardColumn";
+import { IssueComposer } from "./IssueComposer";
 
 const SOURCE_OPTIONS: Array<{ id: string; label: string; source: StatusSource }> = [
   { id: "label", label: "按标签", source: { kind: "label", prefix: "status:" } },
@@ -154,6 +155,15 @@ export function BoardPane({
           刷新
         </button>
       </div>
+
+      <IssueComposer
+        repo={repo}
+        onCreated={() => {
+          // 新建后丢弃本地拖拽结果，重新从服务端拉一遍列表（新 issue 默认在最前）。
+          setIssuesOverride(null);
+          void reload();
+        }}
+      />
 
       {actionError ? <div className="board-pane__action-error">{actionError}</div> : null}
 

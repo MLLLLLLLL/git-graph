@@ -34,6 +34,25 @@ export async function fetchIssues(
   return (await response.json()) as GhIssuePage;
 }
 
+export interface CreateIssueInput {
+  title: string;
+  body?: string;
+  labels?: string[];
+}
+
+export async function createIssue(repo: string, input: CreateIssueInput): Promise<GhIssue> {
+  const params = new URLSearchParams({ repo });
+  const response = await fetch(`/api/github/issues?${params.toString()}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return (await response.json()) as GhIssue;
+}
+
 export async function patchIssue(
   repo: string,
   issueNumber: number,

@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { getCommitGraph, GitGraphError } from "./gitGraph";
 import { GitHubError } from "./githubCli";
-import { getStatus, listIssues, patchIssue } from "./githubIssues";
+import { createIssue, getStatus, listIssues, patchIssue } from "./githubIssues";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 不用 PORT：开发服务器会注入 PORT 来指定前端端口，会与 API 端口冲突。
@@ -113,6 +113,21 @@ app.patch("/api/github/issues/:number", async (req, res) => {
       removeLabels: body.removeLabels as string[] | undefined,
     });
     res.json(updated);
+  } catch (error) {
+    respondGitHubError(res, error);
+  }
+});
+
+app.post("/api/github/issues", async (req, res) => {
+  try {
+    const repo = resolveRepoParam(req.query.repo);
+    const body = req.body as { title?: string; body?: string; labels?: string[] };
+    const created = await createIssue(repo, {
+      title: String(body?.title ?? ""),
+      body: body?.body,
+      labels: body?.labels,
+    });
+    res.status(201).json(created);
   } catch (error) {
     respondGitHubError(res, error);
   }
