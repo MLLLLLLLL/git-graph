@@ -97,10 +97,12 @@ export async function listIssues(
     }
   }
 
+  // 不截断到 perPage：补位循环可能多收几条，截掉它们会让下一页从后面继续，
+  // 被丢掉的条目永远取不到。调用方按 nextPage 续拉即可。
   return {
-    // v1 只消费第一页；翻页需要游标式契约，余量丢弃问题在此前的设计里已知。
-    issues: collected.slice(0, perPage),
+    issues: collected,
     hasMore: !exhausted,
+    nextPage: exhausted ? null : apiPage,
   };
 }
 

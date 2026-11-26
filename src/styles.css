@@ -632,6 +632,36 @@ body {
   font-size: 13px;
 }
 
+.board-pane__load-more {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.board-pane__load-more button {
+  padding: 5px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-alt);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.board-pane__load-more button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.board-pane__load-more button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .board-pane__action-error {
   padding: 6px 12px;
   border-bottom: 1px solid var(--border);

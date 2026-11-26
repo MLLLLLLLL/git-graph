@@ -110,6 +110,7 @@ describe("listIssues 分页补位", () => {
 
     expect(result.issues).toHaveLength(2);
     expect(result.hasMore).toBe(false);
+    expect(result.nextPage).toBeNull();
     expect(mockRunGhApi).toHaveBeenCalledTimes(1);
   });
 
@@ -122,7 +123,9 @@ describe("listIssues 分页补位", () => {
     const result = await listIssues("o/r", 1, 50);
 
     expect(mockRunGhApi).toHaveBeenCalledTimes(2);
-    expect(result.issues).toHaveLength(50);
+    // 补位会多收几条，不能让它们被切掉，否则下一页会跳过这些条目。
+    expect(result.issues).toHaveLength(60);
+    expect(result.nextPage).toBe(3);
     expect(mockRunGhApi).toHaveBeenNthCalledWith(1, [
       "repos/o/r/issues?state=all&per_page=100&page=1",
     ]);
@@ -140,6 +143,20 @@ describe("listIssues 分页补位", () => {
     expect(mockRunGhApi).toHaveBeenCalledTimes(3);
     expect(result.issues).toHaveLength(0);
     expect(result.hasMore).toBe(true);
+    expect(result.nextPage).toBe(4);
+  });
+
+  it("一轮就凑够时保留全部可见条目", async () => {
+    // 100 条原始里 30 条可见，perPage=10 只需一轮即可满足。
+    const page = Array.from({ length: 100 }, (_, index) => rawListItem(index + 1, index % 10 < 7));
+    mockRunGhApi.mockResolvedValueOnce(page);
+
+    const result = await listIssues("o/r", 1, 10);
+
+    expect(mockRunGhApi).toHaveBeenCalledTimes(1);
+    expect(result.issues).toHaveLength(30);
+    expect(result.hasMore).toBe(true);
+    expect(result.nextPage).toBe(2);
   });
 });
 

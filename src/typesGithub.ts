@@ -41,6 +41,8 @@ export interface GitHubStatus {
 export interface GhIssuePage {
   issues: GhIssue[];
   hasMore: boolean;
+  /** 下一次请求应使用的起始 API 页码；没有更多时为 null。 */
+  nextPage: number | null;
 }
 
 export interface IssuePatch {

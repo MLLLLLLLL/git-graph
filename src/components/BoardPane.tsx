@@ -24,7 +24,7 @@ export function BoardPane({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [issuesOverride, setIssuesOverride] = useState<GhIssue[] | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const { issues, loading, error, reload } = useIssues(repo);
+  const { issues, loading, loadingMore, hasMore, error, reload, loadMore } = useIssues(repo);
   const dragRef = useRef<{ number: number; from: string } | null>(null);
   const pendingRef = useRef<Set<number>>(new Set());
 
@@ -194,6 +194,14 @@ export function BoardPane({
           ))}
         </div>
       )}
+
+      {hasMore && !error ? (
+        <div className="board-pane__load-more">
+          <button type="button" disabled={loadingMore} onClick={() => void loadMore()}>
+            {loadingMore ? "加载中…" : `加载更多（已显示 ${currentIssues.length} 条）`}
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

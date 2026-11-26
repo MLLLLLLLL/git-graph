@@ -2,18 +2,26 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchGitHubStatus, fetchIssues } from "../apiGithub";
 import type { GhIssue, GitHubStatus } from "../typesGithub";
 
+const PAGE_SIZE = 100;
+
 export interface UseIssuesResult {
   issues: GhIssue[];
   status: GitHubStatus | null;
   loading: boolean;
+  loadingMore: boolean;
+  hasMore: boolean;
   error: string | null;
   reload: () => Promise<void>;
+  loadMore: () => Promise<void>;
 }
 
 export function useIssues(repo: string): UseIssuesResult {
   const [issues, setIssues] = useState<GhIssue[]>([]);
   const [status, setStatus] = useState<GitHubStatus | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextPage, setNextPage] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const generationRef = useRef(0);
 
@@ -25,6 +33,8 @@ export function useIssues(repo: string): UseIssuesResult {
       setStatus(null);
       setError(null);
       setLoading(false);
+      setHasMore(false);
+      setNextPage(null);
       return;
     }
 
@@ -33,7 +43,7 @@ export function useIssues(repo: string): UseIssuesResult {
 
     try {
       const [issuesResult, statusResult] = await Promise.allSettled([
-        fetchIssues(repo),
+        fetchIssues(repo, 1, PAGE_SIZE),
         fetchGitHubStatus(repo),
       ]);
       if (generation !== generationRef.current) {
@@ -44,6 +54,8 @@ export function useIssues(repo: string): UseIssuesResult {
       }
       setStatus(statusResult.status === "fulfilled" ? statusResult.value : null);
       setIssues(issuesResult.value.issues);
+      setHasMore(issuesResult.value.hasMore);
+      setNextPage(issuesResult.value.nextPage);
       if (statusResult.status === "fulfilled" && !statusResult.value.authenticated) {
         setError("gh 未登录，请先执行 gh auth login");
       }
@@ -53,6 +65,8 @@ export function useIssues(repo: string): UseIssuesResult {
       }
       setIssues([]);
       setStatus(null);
+      setHasMore(false);
+      setNextPage(null);
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       if (generation === generationRef.current) {
@@ -61,6 +75,39 @@ export function useIssues(repo: string): UseIssuesResult {
     }
   }, [repo]);
 
+  const loadMore = useCallback(async () => {
+    if (loading || loadingMore || !hasMore || nextPage === null) {
+      return;
+    }
+
+    const generation = generationRef.current;
+    setLoadingMore(true);
+    setError(null);
+
+    try {
+      const page = await fetchIssues(repo, nextPage, PAGE_SIZE);
+      if (generation !== generationRef.current) {
+        return;
+      }
+      // 分页边界上可能重复（例如期间有 issue 被新建或移动），按编号去重后再追加。
+      setIssues((current) => {
+        const seen = new Set(current.map((issue) => issue.number));
+        return [...current, ...page.issues.filter((issue) => !seen.has(issue.number))];
+      });
+      setHasMore(page.hasMore);
+      setNextPage(page.nextPage);
+    } catch (caught) {
+      if (generation !== generationRef.current) {
+        return;
+      }
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      if (generation === generationRef.current) {
+        setLoadingMore(false);
+      }
+    }
+  }, [hasMore, loading, loadingMore, nextPage, repo]);
+
   useEffect(() => {
     void load();
     return () => {
@@ -68,5 +115,14 @@ export function useIssues(repo: string): UseIssuesResult {
     };
   }, [load]);
 
-  return { issues, status, loading, error, reload: load };
+  return {
+    issues,
+    status,
+    loading,
+    loadingMore,
+    hasMore,
+    error,
+    reload: load,
+    loadMore,
+  };
 }
