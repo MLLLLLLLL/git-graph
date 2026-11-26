@@ -1,5 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { normalizeIssue } from "./githubIssues";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./githubCli", () => ({
+  runGhApi: vi.fn(),
+  GitHubError: class GitHubError extends Error {
+    constructor(message: string, readonly statusCode: number) {
+      super(message);
+    }
+  },
+}));
+
+import { runGhApi } from "./githubCli";
+import { listIssues, normalizeIssue } from "./githubIssues";
+
+const mockRunGhApi = vi.mocked(runGhApi);
 
 const rawIssue = {
   number: 12,
@@ -64,3 +77,69 @@ describe("normalizeIssue", () => {
     });
   });
 });
+
+function rawListItem(number: number, isPr = false) {
+  return {
+    number,
+    node_id: `I_${number}`,
+    title: `issue ${number}`,
+    state: "open" as const,
+    state_reason: null,
+    created_at: "2026-11-01T00:00:00Z",
+    updated_at: "2026-11-01T00:00:00Z",
+    closed_at: null,
+    html_url: `https://github.com/o/r/issues/${number}`,
+    body: null,
+    user: null,
+    labels: [],
+    milestone: null,
+    comments: 0,
+    ...(isPr ? { pull_request: { url: "x" } } : {}),
+  };
+}
+
+describe("listIssues 分页补位", () => {
+  beforeEach(() => {
+    mockRunGhApi.mockReset();
+  });
+
+  it("上游不足 100 条时提前终止", async () => {
+    mockRunGhApi.mockResolvedValueOnce([rawListItem(1), rawListItem(2)]);
+
+    const result = await listIssues("o/r", 1, 100);
+
+    expect(result.issues).toHaveLength(2);
+    expect(result.hasMore).toBe(false);
+    expect(mockRunGhApi).toHaveBeenCalledTimes(1);
+  });
+
+  it("PR 混入时补位凑够 perPage", async () => {
+    // 第一轮 100 条里 60 条是 PR，只留下 40 条；第二轮再补 20 条可见 issue。
+    const first = Array.from({ length: 100 }, (_, index) => rawListItem(index + 1, index % 10 < 6));
+    const second = Array.from({ length: 100 }, (_, index) => rawListItem(index + 1001, index % 10 < 8));
+    mockRunGhApi.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+
+    const result = await listIssues("o/r", 1, 50);
+
+    expect(mockRunGhApi).toHaveBeenCalledTimes(2);
+    expect(result.issues).toHaveLength(50);
+    expect(mockRunGhApi).toHaveBeenNthCalledWith(1, [
+      "repos/o/r/issues?state=all&per_page=100&page=1",
+    ]);
+    expect(mockRunGhApi).toHaveBeenNthCalledWith(2, [
+      "repos/o/r/issues?state=all&per_page=100&page=2",
+    ]);
+  });
+
+  it("最多拉 3 轮", async () => {
+    const page = Array.from({ length: 100 }, (_, index) => rawListItem(index + 1, true));
+    mockRunGhApi.mockResolvedValue(page);
+
+    const result = await listIssues("o/r", 1, 100);
+
+    expect(mockRunGhApi).toHaveBeenCalledTimes(3);
+    expect(result.issues).toHaveLength(0);
+    expect(result.hasMore).toBe(true);
+  });
+});
+

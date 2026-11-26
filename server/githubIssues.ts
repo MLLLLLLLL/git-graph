@@ -91,8 +91,9 @@ export async function listIssues(
   }
 
   return {
+    // v1 只消费第一页；翻页需要游标式契约，余量丢弃问题在此前的设计里已知。
     issues: collected.slice(0, perPage),
-    hasMore: !exhausted || collected.length > perPage,
+    hasMore: !exhausted,
   };
 }
 
