@@ -84,7 +84,7 @@ export async function getStatus(repo: string | null): Promise<GitHubStatus> {
     const scopes = await readScopes();
     return { authenticated: true, login: user.login, scopes, repo };
   } catch (error) {
-    if (error instanceof GitHubError) {
+    if (error instanceof GitHubError && error.statusCode === 401) {
       return { authenticated: false, login: null, scopes: [], repo };
     }
     throw error;

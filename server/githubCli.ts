@@ -22,6 +22,14 @@ export function mapGhError(stderr: string, code?: string): GitHubError {
   if (lower.includes("rate limit")) {
     return new GitHubError("GitHub API 配额已用尽，请稍后重试", 429);
   }
+  if (
+    lower.includes("bad credentials") ||
+    lower.includes("requires authentication") ||
+    lower.includes("http 401") ||
+    lower.includes("gh auth login")
+  ) {
+    return new GitHubError("gh 未登录或凭证无效，请执行 gh auth login", 401);
+  }
   if (lower.includes("required scopes") || lower.includes("insufficient_scopes")) {
     return new GitHubError("token 权限不足，请检查 gh 的 scopes", 403);
   }
@@ -80,7 +88,11 @@ async function run(args: string[]): Promise<string> {
 
 export async function runGhApi<T>(args: string[]): Promise<T> {
   const stdout = await run(["api", ...args]);
-  return JSON.parse(stdout) as T;
+  try {
+    return JSON.parse(stdout) as T;
+  } catch {
+    throw new GitHubError("GitHub 返回了无法解析的响应", 502);
+  }
 }
 
 export async function runGhText(args: string[]): Promise<string> {

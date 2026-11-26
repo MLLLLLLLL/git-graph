@@ -13,6 +13,11 @@ describe("mapGhError", () => {
     expect(error.statusCode).toBe(403);
   });
 
+  it("识别认证失败并返回 401", () => {
+    const error = mapGhError("Bad credentials (HTTP 401)");
+    expect(error.statusCode).toBe(401);
+  });
+
   it("识别仓库不存在并返回 404", () => {
     const error = mapGhError("Could not resolve to a Repository with the name 'a/b'");
     expect(error.statusCode).toBe(404);
