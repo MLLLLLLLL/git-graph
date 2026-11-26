@@ -20,7 +20,7 @@ export function useIssues(repo: string): UseIssuesResult {
   const load = useCallback(async () => {
     const generation = ++generationRef.current;
 
-    if (!repo) {
+    if (!repo.trim()) {
       setIssues([]);
       setStatus(null);
       setError(null);
