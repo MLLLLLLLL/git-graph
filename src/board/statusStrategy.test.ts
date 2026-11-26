@@ -73,6 +73,30 @@ describe("label 策略", () => {
       removeLabels: ["status:todo"],
     });
   });
+
+  it("移除所有 prefix 标签，包括未知列", () => {
+    const issue = makeIssue({
+      labels: [
+        { name: "status:todo", color: "fff", description: null },
+        { name: "status:blocked", color: "fff", description: null },
+        { name: "bug", color: "fff", description: null },
+      ],
+    });
+    expect(strategy.patchFor(issue, "status:done")).toEqual({
+      addLabels: ["status:done"],
+      removeLabels: ["status:todo", "status:blocked"],
+    });
+  });
+
+  it("跳过未知前缀标签，取后续已知列", () => {
+    const issue = makeIssue({
+      labels: [
+        { name: "status:blocked", color: "fff", description: null },
+        { name: "status:todo", color: "fff", description: null },
+      ],
+    });
+    expect(strategy.columnOf(issue)).toBe("status:todo");
+  });
 });
 
 describe("state 策略", () => {
