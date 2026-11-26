@@ -1,0 +1,48 @@
+import type { DragEvent } from "react";
+import type { GhIssue } from "../typesGithub";
+import type { BoardColumn as BoardColumnModel } from "../board/statusStrategy";
+import { IssueCard } from "./IssueCard";
+
+export function BoardColumn({
+  column,
+  issues,
+  isDropTarget,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onCardDragStart,
+  onCardDragEnd,
+}: {
+  column: BoardColumnModel;
+  issues: GhIssue[];
+  isDropTarget: boolean;
+  onDragOver: (event: DragEvent<HTMLDivElement>, columnId: string) => void;
+  onDragLeave: () => void;
+  onDrop: (event: DragEvent<HTMLDivElement>, columnId: string) => void;
+  onCardDragStart: (event: DragEvent<HTMLDivElement>, issue: GhIssue) => void;
+  onCardDragEnd: () => void;
+}) {
+  return (
+    <div
+      className={`board-column${isDropTarget ? " board-column--over" : ""}`}
+      onDragOver={(event) => onDragOver(event, column.id)}
+      onDragLeave={onDragLeave}
+      onDrop={(event) => onDrop(event, column.id)}
+    >
+      <div className="board-column__head">
+        <span>{column.title}</span>
+        <span className="board-column__count">{issues.length}</span>
+      </div>
+      <div className="board-column__body">
+        {issues.map((issue) => (
+          <IssueCard
+            key={issue.number}
+            issue={issue}
+            onDragStart={onCardDragStart}
+            onDragEnd={onCardDragEnd}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

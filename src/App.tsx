@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchCommitGraph } from "./api";
+import { BoardPane } from "./components/BoardPane";
 import { GitGraphPane } from "./components/GitGraphPane";
 import { MoonIcon, SunIcon } from "./components/icons";
+import { ViewSwitcher, type AppView } from "./components/ViewSwitcher";
 import type { GitCommitGraphCommit } from "./types";
 
 const PAGE_SIZE = 50;
@@ -29,6 +31,8 @@ export function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
+  const [view, setView] = useState<AppView>("graph");
+  const [githubRepo, setGithubRepo] = useState("");
 
   // 关闭/切换仓库后旧请求仍可能返回；用代号让过期结果失效。
   const generationRef = useRef(0);
@@ -137,6 +141,7 @@ export function App() {
     <div className="app">
       <header className="app__bar">
         <span className="app__brand">Git 图谱</span>
+        <ViewSwitcher value={view} onChange={setView} />
         <form className="app__form" onSubmit={handleSubmit}>
           <input
             className="app__input"
@@ -165,26 +170,31 @@ export function App() {
       </header>
 
       <main className="app__main">
-        {errorMessage ? (
-          <div className="app__error">
-            <strong>读取失败</strong>
-            <p>{errorMessage}</p>
-          </div>
-        ) : loading ? (
-          <div className="app__loading">正在读取 Git 历史…</div>
-        ) : (
-          <GitGraphPane
-            commits={commits}
-            repoRoot={repoRoot}
-            hasMore={hasMore}
-            loadingMore={loadingMore}
-            refreshing={refreshing}
-            selectedCommitHash={selectedCommitHash}
-            onSelectCommit={setSelectedCommitHash}
-            onLoadMore={loadMore}
-            onRefresh={refresh}
-          />
-        )}
+        <div className="view-panel" style={{ display: view === "graph" ? "flex" : "none" }}>
+          {errorMessage ? (
+            <div className="app__error">
+              <strong>读取失败</strong>
+              <p>{errorMessage}</p>
+            </div>
+          ) : loading ? (
+            <div className="app__loading">正在读取 Git 历史…</div>
+          ) : (
+            <GitGraphPane
+              commits={commits}
+              repoRoot={repoRoot}
+              hasMore={hasMore}
+              loadingMore={loadingMore}
+              refreshing={refreshing}
+              selectedCommitHash={selectedCommitHash}
+              onSelectCommit={setSelectedCommitHash}
+              onLoadMore={loadMore}
+              onRefresh={refresh}
+            />
+          )}
+        </div>
+        <div className="view-panel" style={{ display: view === "board" ? "flex" : "none" }}>
+          <BoardPane key={githubRepo} repo={githubRepo} onRepoChange={setGithubRepo} />
+        </div>
       </main>
     </div>
   );

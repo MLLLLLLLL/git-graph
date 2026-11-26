@@ -1,0 +1,220 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { DragEvent } from "react";
+import { patchIssue } from "../apiGithub";
+import { createStatusStrategy, type StatusSource } from "../board/statusStrategy";
+import { useIssues } from "../hooks/useIssues";
+import type { GhIssue, IssuePatch } from "../typesGithub";
+import { BoardColumn } from "./BoardColumn";
+import { IssueComposer } from "./IssueComposer";
+
+const SOURCE_OPTIONS: Array<{ id: string; label: string; source: StatusSource }> = [
+  { id: "label", label: "按标签", source: { kind: "label", prefix: "status:" } },
+  { id: "state", label: "按开关状态", source: { kind: "state" } },
+];
+
+export function BoardPane({
+  repo,
+  onRepoChange,
+}: {
+  repo: string;
+  onRepoChange: (next: string) => void;
+}) {
+  const [repoInput, setRepoInput] = useState(repo);
+  const [sourceId, setSourceId] = useState("label");
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [issuesOverride, setIssuesOverride] = useState<GhIssue[] | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const { issues, loading, error, reload } = useIssues(repo);
+  const dragRef = useRef<{ number: number; from: string } | null>(null);
+  const pendingRef = useRef<Set<number>>(new Set());
+
+  const source = SOURCE_OPTIONS.find((item) => item.id === sourceId)!.source;
+  const strategy = useMemo(() => createStatusStrategy(source), [source]);
+
+  const currentIssues = issuesOverride ?? issues;
+
+  useEffect(() => {
+    // 服务端列表变化（刷新 / 切仓库）时丢弃本地乐观结果，以服务端为准。
+    setIssuesOverride(null);
+  }, [issues]);
+
+  const grouped = useMemo(() => {
+    const map = new Map<string, GhIssue[]>();
+    for (const column of strategy.columns) {
+      map.set(column.id, []);
+    }
+    for (const issue of currentIssues) {
+      const columnId = strategy.columnOf(issue);
+      const bucket = map.get(columnId);
+      if (bucket) {
+        bucket.push(issue);
+      }
+    }
+    return map;
+  }, [currentIssues, strategy]);
+
+  function handleCardDragStart(event: DragEvent<HTMLDivElement>, issue: GhIssue) {
+    event.dataTransfer.setData("text/plain", String(issue.number));
+    event.dataTransfer.effectAllowed = "move";
+    dragRef.current = { number: issue.number, from: strategy.columnOf(issue) };
+  }
+
+  function handleCardDragEnd() {
+    dragRef.current = null;
+    setDropTarget(null);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>, columnId: string) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setDropTarget(columnId);
+  }
+
+  async function handleDrop(event: DragEvent<HTMLDivElement>, columnId: string) {
+    event.preventDefault();
+    setDropTarget(null);
+    const dragging = dragRef.current;
+    dragRef.current = null;
+    if (!dragging || dragging.from === columnId || pendingRef.current.has(dragging.number)) {
+      return;
+    }
+    // 拖拽被取消后 dragRef 可能残留；用 dataTransfer 校验这次 drop 确实来自该卡片。
+    if (event.dataTransfer.getData("text/plain") !== String(dragging.number)) {
+      return;
+    }
+
+    const snapshot = currentIssues;
+    const target = snapshot.find((issue) => issue.number === dragging.number);
+    if (!target) {
+      return;
+    }
+    const original = target;
+
+    const patch = strategy.patchFor(target, columnId);
+    const optimistic = applyPatchLocally(snapshot, dragging.number, patch);
+    setIssuesOverride(optimistic);
+    pendingRef.current.add(dragging.number);
+    setActionError(null);
+
+    try {
+      const updated = await patchIssue(repo, dragging.number, patch);
+      // 成功后保留乐观结果并用服务端返回的数据校正；hook 里的 issues 仍是拖拽前的快照，
+      // 立即清掉 override 会让卡片弹回原列，等下次刷新时再由上面的 effect 回落到服务端列表。
+      setIssuesOverride((current) =>
+        current
+          ? current.map((issue) => (issue.number === updated.number ? updated : issue))
+          : current,
+      );
+    } catch (error) {
+      // 只回滚这一张卡，避免把其它卡片的乐观结果一起覆盖回旧值；
+      // override 已被清空（切仓库 / 刷新）时保持为 null，绝不能回退到旧仓库的 snapshot。
+      setIssuesOverride((current) =>
+        current
+          ? current.map((issue) => (issue.number === dragging.number ? original : issue))
+          : null,
+      );
+      setActionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      pendingRef.current.delete(dragging.number);
+    }
+  }
+
+  return (
+    <section className="pane board-pane">
+      <div className="pane__header">
+        <form
+          className="board-pane__repo"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onRepoChange(repoInput.trim());
+          }}
+        >
+          <input
+            className="app__input"
+            value={repoInput}
+            onChange={(event) => setRepoInput(event.target.value)}
+            placeholder="owner/repo，例如 zai-org/ZCode"
+            spellCheck={false}
+          />
+          <button type="submit" className="app__open">
+            加载
+          </button>
+        </form>
+        <div className="board-pane__source">
+          {SOURCE_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              className={`view-switcher__tab${sourceId === option.id ? " view-switcher__tab--active" : ""}`}
+              onClick={() => setSourceId(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="icon-button" onClick={() => void reload()} title="刷新">
+          刷新
+        </button>
+      </div>
+
+      <IssueComposer
+        key={repo}
+        repo={repo}
+        onCreated={() => {
+          // 新建后丢弃本地拖拽结果，重新从服务端拉一遍列表（新 issue 默认在最前）。
+          setIssuesOverride(null);
+          void reload();
+        }}
+      />
+
+      {actionError ? <div className="board-pane__action-error">{actionError}</div> : null}
+
+      {!repo.trim() ? (
+        <div className="board-pane__message">输入 owner/repo 后加载 issue</div>
+      ) : error ? (
+        <div className="board-pane__message">{error}</div>
+      ) : loading ? (
+        <div className="board-pane__message">正在读取 issue…</div>
+      ) : issues.length === 0 ? (
+        <div className="board-pane__message">这个仓库还没有 issue</div>
+      ) : (
+        <div className="board-pane__columns">
+          {strategy.columns.map((column) => (
+            <BoardColumn
+              key={column.id}
+              column={column}
+              issues={grouped.get(column.id) ?? []}
+              isDropTarget={dropTarget === column.id}
+              onDragOver={handleDragOver}
+              onDragLeave={() => setDropTarget(null)}
+              onDrop={(event, id) => void handleDrop(event, id)}
+              onCardDragStart={handleCardDragStart}
+              onCardDragEnd={handleCardDragEnd}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function applyPatchLocally(issues: GhIssue[], issueNumber: number, patch: IssuePatch): GhIssue[] {
+  return issues.map((issue) => {
+    if (issue.number !== issueNumber) {
+      return issue;
+    }
+    // 合并后的标签与状态已经能让 strategy.columnOf 归到目标列，不需要额外分支。
+    const labels = issue.labels
+      .filter((label) => !(patch.removeLabels ?? []).includes(label.name))
+      .concat(
+        (patch.addLabels ?? []).map((name) => ({ name, color: "888888", description: null })),
+      );
+    const state = patch.state ?? issue.state;
+    return {
+      ...issue,
+      labels,
+      state,
+      closedAt: state === "closed" ? (issue.closedAt ?? new Date().toISOString()) : null,
+    };
+  });
+}
