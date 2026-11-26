@@ -1,0 +1,513 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #14151a;
+  --panel: #191a21;
+  --panel-alt: #1c1d25;
+  --border: #2a2c36;
+  --border-soft: #23252e;
+  --text: #d7d9e2;
+  --text-dim: #8b90a0;
+  --text-faint: #63687a;
+  --accent: #7aa2f7;
+  --hover: #22242e;
+  --selected: #243049;
+
+  --lane-0: #7aa2f7;
+  --lane-1: #bb9af7;
+  --lane-2: #9ece6a;
+  --lane-3: #e0af68;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 顶部工具栏 */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app__bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.app__brand {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.app__form {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  max-width: 760px;
+}
+
+.app__input {
+  flex: 1;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.app__input:focus {
+  border-color: var(--accent);
+}
+
+.app__open {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-alt);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.app__open:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.app__open:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.app__main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.app__loading,
+.app__error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.app__error {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 24px;
+  color: #f7768e;
+}
+
+.app__error strong {
+  font-size: 13px;
+}
+
+.app__error p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* 面板 */
+
+.pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pane__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.pane__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pane__title h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pane__title-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--text-dim);
+}
+
+.pane__repo {
+  overflow: hidden;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  color: var(--text-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.icon-button__icon {
+  width: 14px;
+  height: 14px;
+}
+
+.icon-button--spin .icon-button__icon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pane__empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--text-dim);
+}
+
+.pane__empty-icon {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 6px;
+  color: var(--text-faint);
+}
+
+.pane__empty-title {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.pane__empty-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* 图轨 + 提交列表 */
+
+.pane__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.graph-grid {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 760px;
+  min-height: 100%;
+}
+
+.graph-grid__head {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-alt);
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.graph-grid__head--columns {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) 128px 112px 84px;
+  padding: 0;
+  border-left: 1px solid var(--border);
+}
+
+.graph-grid__head--columns > span {
+  padding: 8px 12px;
+  border-right: 1px solid var(--border-soft);
+}
+
+.graph-grid__head--columns > span:last-child {
+  border-right: none;
+}
+
+.graph-track {
+  position: relative;
+  border-right: 1px solid var(--border);
+  background: var(--panel-alt);
+}
+
+.graph-svg {
+  display: block;
+  overflow: visible;
+}
+
+.graph-path {
+  fill: none;
+  stroke-width: 2;
+  transition: opacity 0.15s ease;
+}
+
+.graph-node {
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.graph-node-ring {
+  fill: none;
+  stroke-width: 1;
+  opacity: 0.85;
+}
+
+.commit-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.commit-row {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--border-soft);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.commit-row:hover,
+.commit-row--hovered {
+  background: var(--hover);
+}
+
+.commit-row--selected {
+  background: var(--selected);
+}
+
+.commit-row > span {
+  min-width: 0;
+  padding: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-row__desc {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.commit-row__subject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-row__time,
+.commit-row__author {
+  color: var(--text-dim);
+}
+
+.commit-row__hash {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.commit-row__merge {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: var(--lane-1);
+}
+
+.ref-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  height: 20px;
+  max-width: 128px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel-alt);
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.ref-chip__icon {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+}
+
+.ref-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ref-chip--head {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.ref-chip--tag {
+  border-color: var(--lane-2);
+}
+
+.load-more {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.load-more button {
+  flex: 1;
+  padding: 5px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.load-more button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* 提交详情 */
+
+.commit-detail {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 16px;
+  max-height: 180px;
+  padding: 12px 14px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.commit-detail__label {
+  margin-bottom: 3px;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.commit-detail__subject {
+  font-size: 12.5px;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.commit-detail__refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.commit-detail__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.commit-detail__field {
+  min-width: 0;
+}
+
+.commit-detail__value {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-detail__value--mono {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
