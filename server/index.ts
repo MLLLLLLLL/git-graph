@@ -3,6 +3,8 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { getCommitGraph, GitGraphError } from "./gitGraph";
+import { GitHubError } from "./githubCli";
+import { getStatus, listIssues } from "./githubIssues";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 不用 PORT：开发服务器会注入 PORT 来指定前端端口，会与 API 端口冲突。
@@ -17,7 +19,24 @@ function parseNumberParam(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+function resolveRepoParam(value: unknown): string {
+  const repo = typeof value === "string" ? value.trim() : "";
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    throw new GitHubError("请提供正确的仓库，格式为 owner/repo", 400);
+  }
+  return repo;
+}
+
+function respondGitHubError(res: express.Response, error: unknown) {
+  if (error instanceof GitHubError) {
+    res.status(error.statusCode).json({ error: error.message });
+    return;
+  }
+  res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+}
+
 const app = express();
+app.use(express.json());
 
 app.get("/api/git-graph", async (req, res) => {
   const rawPath = typeof req.query.path === "string" ? req.query.path.trim() : "";
@@ -37,6 +56,28 @@ app.get("/api/git-graph", async (req, res) => {
     }
 
     res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+app.get("/api/github/status", async (req, res) => {
+  const rawRepo = typeof req.query.repo === "string" ? req.query.repo.trim() : "";
+  try {
+    const status = await getStatus(rawRepo || null);
+    res.json(status);
+  } catch (error) {
+    respondGitHubError(res, error);
+  }
+});
+
+app.get("/api/github/issues", async (req, res) => {
+  try {
+    const repo = resolveRepoParam(req.query.repo);
+    const page = parseNumberParam(req.query.page) ?? 1;
+    const perPage = Math.min(100, Math.max(1, parseNumberParam(req.query.perPage) ?? 100));
+    const result = await listIssues(repo, page, perPage);
+    res.json(result);
+  } catch (error) {
+    respondGitHubError(res, error);
   }
 });
 
