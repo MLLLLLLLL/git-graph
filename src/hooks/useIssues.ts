@@ -49,6 +49,7 @@ export function useIssues(repo: string): UseIssuesResult {
         return;
       }
       setIssues([]);
+      setStatus(null);
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       if (generation === generationRef.current) {
