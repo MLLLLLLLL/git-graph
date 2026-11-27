@@ -14,9 +14,11 @@ const SOURCE_OPTIONS: Array<{ id: string; label: string; source: StatusSource }>
 
 export function BoardPane({
   repo,
+  env,
   onRepoChange,
 }: {
   repo: string;
+  env: string;
   onRepoChange: (next: string) => void;
 }) {
   const [repoInput, setRepoInput] = useState(repo);
@@ -24,7 +26,7 @@ export function BoardPane({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [issuesOverride, setIssuesOverride] = useState<GhIssue[] | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const { issues, loading, loadingMore, hasMore, error, reload, loadMore } = useIssues(repo);
+  const { issues, loading, loadingMore, hasMore, error, reload, loadMore } = useIssues(repo, env);
   const dragRef = useRef<{ number: number; from: string } | null>(null);
   const pendingRef = useRef<Set<number>>(new Set());
 
@@ -97,7 +99,7 @@ export function BoardPane({
     setActionError(null);
 
     try {
-      const updated = await patchIssue(repo, dragging.number, patch);
+      const updated = await patchIssue(repo, env, dragging.number, patch);
       // 成功后保留乐观结果并用服务端返回的数据校正；hook 里的 issues 仍是拖拽前的快照，
       // 立即清掉 override 会让卡片弹回原列，等下次刷新时再由上面的 effect 回落到服务端列表。
       setIssuesOverride((current) =>
@@ -158,8 +160,9 @@ export function BoardPane({
       </div>
 
       <IssueComposer
-        key={repo}
+        key={`${env}:${repo}`}
         repo={repo}
+        env={env}
         onCreated={() => {
           // 新建后丢弃本地拖拽结果，重新从服务端拉一遍列表（新 issue 默认在最前）。
           setIssuesOverride(null);

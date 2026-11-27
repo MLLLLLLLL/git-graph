@@ -280,7 +280,12 @@ export function App() {
           )}
         </div>
         <div className="view-panel" style={{ display: view === "board" ? "flex" : "none" }}>
-          <BoardPane key={githubRepo} repo={githubRepo} onRepoChange={setGithubRepo} />
+          <BoardPane
+            key={`${envId}:${githubRepo}`}
+            repo={githubRepo}
+            env={envId}
+            onRepoChange={setGithubRepo}
+          />
         </div>
       </main>
     </div>

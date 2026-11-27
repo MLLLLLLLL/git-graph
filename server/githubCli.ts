@@ -1,7 +1,4 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-
-const execFileAsync = promisify(execFile);
+import { execInEnvironment, type Environment } from "./executor";
 
 export class GitHubError extends Error {
   constructor(
@@ -22,6 +19,16 @@ export function mapGhError(stderr: string, code?: string): GitHubError {
   }
 
   const lower = stderr.toLowerCase();
+  if (lower.includes("permission denied (publickey)") || lower.includes("permission denied (password")) {
+    return new GitHubError("SSH 认证失败：只支持免密登录，请先配置密钥", 401);
+  }
+  if (
+    lower.includes("connection refused") ||
+    lower.includes("could not resolve hostname") ||
+    lower.includes("connection timed out")
+  ) {
+    return new GitHubError("无法连接到目标主机，请检查地址与端口", 502);
+  }
   if (lower.includes("rate limit")) {
     return new GitHubError("GitHub API 配额已用尽，请稍后重试", 429);
   }
@@ -57,7 +64,8 @@ export function mapGhError(stderr: string, code?: string): GitHubError {
   );
 }
 
-function buildEnv(): NodeJS.ProcessEnv {
+/** GITHUB_TOKEN 只在把命令跑在本机时注入；远程环境用目标机器自己的 gh 登录态。 */
+function buildLocalEnv(): NodeJS.ProcessEnv {
   if (process.env.GITHUB_TOKEN) {
     return { ...process.env, GH_TOKEN: process.env.GITHUB_TOKEN };
   }
@@ -84,29 +92,33 @@ function readCode(error: unknown): string | undefined {
   return undefined;
 }
 
-async function run(args: string[]): Promise<string> {
+async function run(env: Environment, args: string[]): Promise<string> {
   try {
-    const { stdout } = await execFileAsync("gh", args, {
-      env: buildEnv(),
-      timeout: 20_000,
-      maxBuffer: 8 * 1024 * 1024,
-      windowsHide: true,
-      encoding: "utf8",
+    const { stdout } = await execInEnvironment(env, "gh", args, {
+      timeoutMs: 30_000,
+      ...(env.kind === "local" ? { env: buildLocalEnv() } : {}),
     });
     return stdout;
   } catch (error) {
     const code = readCode(error);
     const killed = Boolean((error as { killed?: boolean }).killed);
     const signal = (error as { signal?: string }).signal;
-    if (killed || signal === "SIGTERM") {
+    if (killed || signal === "SIGTERM" || code === "ETIMEDOUT") {
       throw new GitHubError("GitHub 请求超时，请稍后重试", 504);
     }
-    throw mapGhError(readStderr(error), code);
+    const stderr = readStderr(error);
+    if (code === "ENOENT" || /execvpe\(gh\)|gh:\s*(command\s+)?not found/i.test(stderr)) {
+      if (env.kind === "local") {
+        throw new GitHubError("gh 命令不可用，请先安装 GitHub CLI 并执行 gh auth login", 500);
+      }
+      throw new GitHubError(`目标环境（${env.label}）里未找到 gh 命令，请先安装 GitHub CLI`, 500);
+    }
+    throw mapGhError(stderr, code);
   }
 }
 
-export async function runGhApi<T>(args: string[]): Promise<T> {
-  const stdout = await run(["api", ...args]);
+export async function runGhApi<T>(env: Environment, args: string[]): Promise<T> {
+  const stdout = await run(env, ["api", ...args]);
   try {
     return JSON.parse(stdout) as T;
   } catch {
@@ -114,6 +126,6 @@ export async function runGhApi<T>(args: string[]): Promise<T> {
   }
 }
 
-export async function runGhText(args: string[]): Promise<string> {
-  return run(["api", ...args]);
+export async function runGhText(env: Environment, args: string[]): Promise<string> {
+  return run(env, ["api", ...args]);
 }

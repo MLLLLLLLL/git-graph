@@ -1,5 +1,3 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import type {
   GhIssue,
   GhIssuePage,
@@ -10,8 +8,7 @@ import type {
 } from "../src/typesGithub";
 import { runGhApi } from "./githubCli";
 import { GitHubError } from "./githubCli";
-
-const execFileAsync = promisify(execFile);
+import { execInEnvironment, type Environment } from "./executor";
 
 export interface RawIssue {
   number: number;
@@ -74,6 +71,7 @@ const MAX_FETCH_ROUNDS = 3;
 
 export async function listIssues(
   repo: string,
+  env: Environment,
   page: number,
   perPage: number,
 ): Promise<GhIssuePage> {
@@ -82,7 +80,7 @@ export async function listIssues(
   let exhausted = false;
 
   for (let round = 0; round < MAX_FETCH_ROUNDS; round++) {
-    const raw = await runGhApi<RawIssue[]>([
+    const raw = await runGhApi<RawIssue[]>(env, [
       `repos/${repo}/issues?state=all&per_page=100&page=${apiPage}`,
     ]);
     exhausted = raw.length < 100;
@@ -106,10 +104,10 @@ export async function listIssues(
   };
 }
 
-export async function getStatus(repo: string | null): Promise<GitHubStatus> {
+export async function getStatus(repo: string | null, env: Environment): Promise<GitHubStatus> {
   try {
-    const user = await runGhApi<{ login: string }>(["user"]);
-    const scopes = await readScopes();
+    const user = await runGhApi<{ login: string }>(env, ["user"]);
+    const scopes = await readScopes(env);
     return { authenticated: true, login: user.login, scopes, repo };
   } catch (error) {
     if (error instanceof GitHubError && error.statusCode === 401) {
@@ -119,9 +117,11 @@ export async function getStatus(repo: string | null): Promise<GitHubStatus> {
   }
 }
 
-async function readScopes(): Promise<string[]> {
+async function readScopes(env: Environment): Promise<string[]> {
   try {
-    const { stdout } = await execFileAsync("gh", ["auth", "status"], { encoding: "utf8" });
+    const { stdout } = await execInEnvironment(env, "gh", ["auth", "status"], {
+      timeoutMs: 15_000,
+    });
     return parseScopes(stdout);
   } catch (error) {
     const stderr = (error as { stderr?: string }).stderr ?? "";
@@ -146,7 +146,11 @@ export interface CreateIssueInput {
   labels?: string[];
 }
 
-export async function createIssue(repo: string, input: CreateIssueInput): Promise<GhIssue> {
+export async function createIssue(
+  repo: string,
+  env: Environment,
+  input: CreateIssueInput,
+): Promise<GhIssue> {
   const title = input.title.trim();
   if (!title) {
     throw new GitHubError("issue 标题不能为空", 400);
@@ -160,12 +164,13 @@ export async function createIssue(repo: string, input: CreateIssueInput): Promis
     args.push("-f", `labels[]=${label}`);
   }
 
-  const created = await runGhApi<RawIssue>(args);
+  const created = await runGhApi<RawIssue>(env, args);
   return normalizeIssue(created);
 }
 
 export async function patchIssue(
   repo: string,
+  env: Environment,
   issueNumber: number,
   patch: IssuePatch,
 ): Promise<GhIssue> {
@@ -180,7 +185,7 @@ export async function patchIssue(
 
   if (hasLabelChange) {
     // GitHub 的 PATCH 会整体替换 labels 数组，必须先读当前标签再合并。
-    const current = await runGhApi<RawIssue>([`repos/${repo}/issues/${issueNumber}`]);
+    const current = await runGhApi<RawIssue>(env, [`repos/${repo}/issues/${issueNumber}`]);
     const kept = current.labels
       .map((label) => label.name)
       .filter((name) => !(patch.removeLabels ?? []).includes(name));
@@ -195,6 +200,6 @@ export async function patchIssue(
     }
   }
 
-  const updated = await runGhApi<RawIssue>(args);
+  const updated = await runGhApi<RawIssue>(env, args);
   return normalizeIssue(updated);
 }

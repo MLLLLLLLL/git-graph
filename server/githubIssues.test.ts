@@ -10,9 +10,11 @@ vi.mock("./githubCli", () => ({
 }));
 
 import { runGhApi } from "./githubCli";
+import type { Environment } from "./executor";
 import { createIssue, listIssues, normalizeIssue, patchIssue } from "./githubIssues";
 
 const mockRunGhApi = vi.mocked(runGhApi);
+const TEST_ENV: Environment = { id: "local", kind: "local", label: "本机" };
 
 const rawIssue = {
   number: 12,
@@ -106,7 +108,7 @@ describe("listIssues 分页补位", () => {
   it("上游不足 100 条时提前终止", async () => {
     mockRunGhApi.mockResolvedValueOnce([rawListItem(1), rawListItem(2)]);
 
-    const result = await listIssues("o/r", 1, 100);
+    const result = await listIssues("o/r", TEST_ENV, 1,100);
 
     expect(result.issues).toHaveLength(2);
     expect(result.hasMore).toBe(false);
@@ -120,16 +122,16 @@ describe("listIssues 分页补位", () => {
     const second = Array.from({ length: 100 }, (_, index) => rawListItem(index + 1001, index % 10 < 8));
     mockRunGhApi.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
 
-    const result = await listIssues("o/r", 1, 50);
+    const result = await listIssues("o/r", TEST_ENV, 1,50);
 
     expect(mockRunGhApi).toHaveBeenCalledTimes(2);
     // 补位会多收几条，不能让它们被切掉，否则下一页会跳过这些条目。
     expect(result.issues).toHaveLength(60);
     expect(result.nextPage).toBe(3);
-    expect(mockRunGhApi).toHaveBeenNthCalledWith(1, [
+    expect(mockRunGhApi).toHaveBeenNthCalledWith(1, TEST_ENV, [
       "repos/o/r/issues?state=all&per_page=100&page=1",
     ]);
-    expect(mockRunGhApi).toHaveBeenNthCalledWith(2, [
+    expect(mockRunGhApi).toHaveBeenNthCalledWith(2, TEST_ENV, [
       "repos/o/r/issues?state=all&per_page=100&page=2",
     ]);
   });
@@ -138,7 +140,7 @@ describe("listIssues 分页补位", () => {
     const page = Array.from({ length: 100 }, (_, index) => rawListItem(index + 1, true));
     mockRunGhApi.mockResolvedValue(page);
 
-    const result = await listIssues("o/r", 1, 100);
+    const result = await listIssues("o/r", TEST_ENV, 1,100);
 
     expect(mockRunGhApi).toHaveBeenCalledTimes(3);
     expect(result.issues).toHaveLength(0);
@@ -151,7 +153,7 @@ describe("listIssues 分页补位", () => {
     const page = Array.from({ length: 100 }, (_, index) => rawListItem(index + 1, index % 10 < 7));
     mockRunGhApi.mockResolvedValueOnce(page);
 
-    const result = await listIssues("o/r", 1, 10);
+    const result = await listIssues("o/r", TEST_ENV, 1,10);
 
     expect(mockRunGhApi).toHaveBeenCalledTimes(1);
     expect(result.issues).toHaveLength(30);
@@ -168,13 +170,13 @@ describe("createIssue", () => {
   it("按 gh 语法拼装 title、body 与 labels[]", async () => {
     mockRunGhApi.mockResolvedValueOnce({ ...rawIssue, number: 99 });
 
-    const created = await createIssue("o/r", {
+    const created = await createIssue("o/r", TEST_ENV, {
       title: "  新 issue  ",
       body: "正文\n第二行",
       labels: ["bug", "status:todo"],
     });
 
-    expect(mockRunGhApi).toHaveBeenCalledWith([
+    expect(mockRunGhApi).toHaveBeenCalledWith(TEST_ENV, [
       "repos/o/r/issues",
       "--method",
       "POST",
@@ -191,11 +193,11 @@ describe("createIssue", () => {
   });
 
   it("标题为空或只有空白时抛 400 且不发请求", async () => {
-    await expect(createIssue("o/r", { title: "   " })).rejects.toMatchObject({
+    await expect(createIssue("o/r", TEST_ENV, { title: "   " })).rejects.toMatchObject({
       message: "issue 标题不能为空",
       statusCode: 400,
     });
-    await expect(createIssue("o/r", { title: "" })).rejects.toMatchObject({
+    await expect(createIssue("o/r", TEST_ENV, { title: "" })).rejects.toMatchObject({
       statusCode: 400,
     });
     expect(mockRunGhApi).not.toHaveBeenCalled();
@@ -204,9 +206,9 @@ describe("createIssue", () => {
   it("body 为空时不发送 body 字段", async () => {
     mockRunGhApi.mockResolvedValueOnce(rawIssue);
 
-    await createIssue("o/r", { title: "只有标题", body: "  " });
+    await createIssue("o/r", TEST_ENV, { title: "只有标题", body: "  " });
 
-    expect(mockRunGhApi).toHaveBeenCalledWith([
+    expect(mockRunGhApi).toHaveBeenCalledWith(TEST_ENV, [
       "repos/o/r/issues",
       "--method",
       "POST",
@@ -238,13 +240,13 @@ describe("patchIssue", () => {
         ],
       });
 
-    const updated = await patchIssue("o/r", 12, {
+    const updated = await patchIssue("o/r", TEST_ENV, 12, {
       addLabels: ["status:done"],
       removeLabels: ["status:todo"],
     });
 
-    expect(mockRunGhApi).toHaveBeenNthCalledWith(1, ["repos/o/r/issues/12"]);
-    expect(mockRunGhApi).toHaveBeenNthCalledWith(2, [
+    expect(mockRunGhApi).toHaveBeenNthCalledWith(1, TEST_ENV, ["repos/o/r/issues/12"]);
+    expect(mockRunGhApi).toHaveBeenNthCalledWith(2, TEST_ENV, [
       "repos/o/r/issues/12",
       "--method",
       "PATCH",
@@ -264,9 +266,9 @@ describe("patchIssue", () => {
       })
       .mockResolvedValueOnce({ ...rawIssue, labels: [] });
 
-    await patchIssue("o/r", 12, { removeLabels: ["status:todo"] });
+    await patchIssue("o/r", TEST_ENV, 12, { removeLabels: ["status:todo"] });
 
-    expect(mockRunGhApi).toHaveBeenNthCalledWith(2, [
+    expect(mockRunGhApi).toHaveBeenNthCalledWith(2, TEST_ENV, [
       "repos/o/r/issues/12",
       "--method",
       "PATCH",
@@ -278,10 +280,10 @@ describe("patchIssue", () => {
   it("只改状态时只发一次 PATCH", async () => {
     mockRunGhApi.mockResolvedValueOnce({ ...rawIssue, state: "open", closed_at: null });
 
-    await patchIssue("o/r", 12, { state: "open" });
+    await patchIssue("o/r", TEST_ENV, 12, { state: "open" });
 
     expect(mockRunGhApi).toHaveBeenCalledTimes(1);
-    expect(mockRunGhApi).toHaveBeenCalledWith([
+    expect(mockRunGhApi).toHaveBeenCalledWith(TEST_ENV, [
       "repos/o/r/issues/12",
       "--method",
       "PATCH",

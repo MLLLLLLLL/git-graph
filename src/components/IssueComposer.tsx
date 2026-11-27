@@ -4,9 +4,11 @@ import type { GhIssue } from "../typesGithub";
 
 export function IssueComposer({
   repo,
+  env,
   onCreated,
 }: {
   repo: string;
+  env: string;
   onCreated: (issue: GhIssue) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -44,7 +46,7 @@ export function IssueComposer({
         }
         setSubmitting(true);
         setError(null);
-        void createIssue(repo, { title: title.trim(), body })
+        void createIssue(repo, env, { title: title.trim(), body })
           .then((issue) => {
             onCreated(issue);
             setTitle("");

@@ -15,7 +15,7 @@ export interface UseIssuesResult {
   loadMore: () => Promise<void>;
 }
 
-export function useIssues(repo: string): UseIssuesResult {
+export function useIssues(repo: string, env: string): UseIssuesResult {
   const [issues, setIssues] = useState<GhIssue[]>([]);
   const [status, setStatus] = useState<GitHubStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -43,8 +43,8 @@ export function useIssues(repo: string): UseIssuesResult {
 
     try {
       const [issuesResult, statusResult] = await Promise.allSettled([
-        fetchIssues(repo, 1, PAGE_SIZE),
-        fetchGitHubStatus(repo),
+        fetchIssues(repo, env, 1, PAGE_SIZE),
+        fetchGitHubStatus(repo, env),
       ]);
       if (generation !== generationRef.current) {
         return;
@@ -73,7 +73,7 @@ export function useIssues(repo: string): UseIssuesResult {
         setLoading(false);
       }
     }
-  }, [repo]);
+  }, [repo, env]);
 
   const loadMore = useCallback(async () => {
     if (loading || loadingMore || !hasMore || nextPage === null) {
@@ -85,7 +85,7 @@ export function useIssues(repo: string): UseIssuesResult {
     setError(null);
 
     try {
-      const page = await fetchIssues(repo, nextPage, PAGE_SIZE);
+      const page = await fetchIssues(repo, env, nextPage, PAGE_SIZE);
       if (generation !== generationRef.current) {
         return;
       }
@@ -106,7 +106,7 @@ export function useIssues(repo: string): UseIssuesResult {
         setLoadingMore(false);
       }
     }
-  }, [hasMore, loading, loadingMore, nextPage, repo]);
+  }, [env, hasMore, loading, loadingMore, nextPage, repo]);
 
   useEffect(() => {
     void load();

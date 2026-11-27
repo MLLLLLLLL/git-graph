@@ -78,7 +78,7 @@ Besides the machine running this service, a repository can be read inside a WSL 
 - **SSH** — add a host from the environment manager (user, host, port, optional label). Only key-based passwordless login is supported: run `ssh-copy-id` first. SSH is invoked with `BatchMode=yes`, so a password prompt fails fast instead of hanging.
 - **Scope** — the API only accepts environments that are present in the saved list; it never runs commands against an arbitrary host passed in from outside.
 - **Storage** — SSH entries live in `~/.git-graph/connections.json`. No credentials are stored.
-- **Board** — after loading a remote repository, the board infers `owner/repo` from its `origin` remote and reads GitHub through the local `gh` CLI.
+- **Board** — also runs `gh` in the selected environment. After loading a remote repository it infers `owner/repo` from `origin`, and reads or writes issues using that machine's `gh` login; the local CLI is used when the environment is local. `gh` must be installed and authenticated on that machine.
 
 Commands go through `wsl.exe -d <distro> -e` or `ssh`, with a 5-second connect timeout and a 30-second overall timeout. Failures are reported as separate messages for unreachable host, authentication failure, missing directory, and "not a git repository".
 

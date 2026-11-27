@@ -18,21 +18,26 @@ async function requestJson<T>(input: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export async function fetchGitHubStatus(repo: string): Promise<GitHubStatus> {
+export async function fetchGitHubStatus(repo: string, env: string): Promise<GitHubStatus> {
   const params = new URLSearchParams();
   if (repo) {
     params.set("repo", repo);
+  }
+  if (env) {
+    params.set("env", env);
   }
   return requestJson<GitHubStatus>(`/api/github/status?${params.toString()}`);
 }
 
 export async function fetchIssues(
   repo: string,
+  env: string,
   page = 1,
   perPage = 100,
 ): Promise<GhIssuePage> {
   const params = new URLSearchParams({
     repo,
+    env,
     page: String(page),
     perPage: String(perPage),
   });
@@ -45,8 +50,12 @@ export interface CreateIssueInput {
   labels?: string[];
 }
 
-export async function createIssue(repo: string, input: CreateIssueInput): Promise<GhIssue> {
-  const params = new URLSearchParams({ repo });
+export async function createIssue(
+  repo: string,
+  env: string,
+  input: CreateIssueInput,
+): Promise<GhIssue> {
+  const params = new URLSearchParams({ repo, env });
   return requestJson<GhIssue>(`/api/github/issues?${params.toString()}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -56,10 +65,11 @@ export async function createIssue(repo: string, input: CreateIssueInput): Promis
 
 export async function patchIssue(
   repo: string,
+  env: string,
   issueNumber: number,
   patch: IssuePatch,
 ): Promise<GhIssue> {
-  const params = new URLSearchParams({ repo });
+  const params = new URLSearchParams({ repo, env });
   return requestJson<GhIssue>(`/api/github/issues/${issueNumber}?${params.toString()}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },

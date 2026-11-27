@@ -57,7 +57,11 @@ function readCode(error: unknown): string | undefined {
   return undefined;
 }
 
-function mapEnvironmentError(error: unknown, env: Environment): EnvironmentError {
+function mapEnvironmentError(
+  error: unknown,
+  env: Environment,
+  command: string,
+): EnvironmentError {
   const code = readCode(error);
   const stderr = readStderr(error);
   const lower = stderr.toLowerCase();
@@ -69,7 +73,11 @@ function mapEnvironmentError(error: unknown, env: Environment): EnvironmentError
     if (env.kind === "ssh") {
       return new EnvironmentError("未找到 ssh 命令，请先安装 OpenSSH 客户端", 500);
     }
-    return new EnvironmentError("未找到 git 命令", 500);
+    return new EnvironmentError(`未找到 ${command} 命令`, 500);
+  }
+
+  if (lower.includes("command not found") || lower.includes("execvpe") || lower.includes("failed to exec")) {
+    return new EnvironmentError(`目标环境里未找到 ${command} 命令`, 500);
   }
 
   if (code === "ETIMEDOUT" || (error as { killed?: boolean }).killed) {
@@ -115,6 +123,8 @@ function mapEnvironmentError(error: unknown, env: Environment): EnvironmentError
 
 export interface RunOptions {
   timeoutMs?: number;
+  /** 仅本机环境生效：传给子进程的环境变量（远程环境使用目标机器自己的环境）。 */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface RunResult {
@@ -123,10 +133,12 @@ export interface RunResult {
 }
 
 /**
- * 在指定环境里执行命令。
+ * 在指定环境里执行命令，错误原样抛出。
  * 调用方统一用参数表达工作目录（例如 `git -C <path>`），这样三种环境的行为一致。
+ * 需要统一的中文错误文案时用 runInEnvironment；需要自己解释 stderr 的调用方（例如 gh）
+ * 直接用它，再套自己的错误映射。
  */
-export async function runInEnvironment(
+export async function execInEnvironment(
   env: Environment,
   command: string,
   args: string[],
@@ -134,63 +146,73 @@ export async function runInEnvironment(
 ): Promise<RunResult> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  try {
-    if (env.kind === "local") {
-      const result = await execFileAsync(command, args, {
-        timeout: timeoutMs,
-        maxBuffer: MAX_BUFFER_BYTES,
-        windowsHide: true,
-        encoding: "utf8",
-      });
-      return { stdout: result.stdout, stderr: result.stderr };
-    }
-
-    if (env.kind === "wsl") {
-      const distro = env.id.slice("wsl:".length);
-      if (!distro) {
-        throw new EnvironmentError("WSL 环境缺少发行版名称", 500);
-      }
-      const result = await execFileAsync(
-        "wsl.exe",
-        ["-d", distro, "-e", command, ...args],
-        {
-          timeout: timeoutMs,
-          maxBuffer: MAX_BUFFER_BYTES,
-          windowsHide: true,
-          encoding: "utf8",
-        },
-      );
-      return { stdout: result.stdout, stderr: result.stderr };
-    }
-
-    const sshEnv = env as SshEnvironment;
-    if (!sshEnv.user || !sshEnv.host) {
-      throw new EnvironmentError("SSH 环境缺少用户名或主机", 500);
-    }
-    const remoteCommand = [command, ...args].map(shellQuote).join(" ");
-    const sshArgs = [
-      "-o",
-      "BatchMode=yes",
-      "-o",
-      "ConnectTimeout=5",
-      "-o",
-      "StrictHostKeyChecking=accept-new",
-      ...(sshEnv.port ? ["-p", String(sshEnv.port)] : []),
-      `${sshEnv.user}@${sshEnv.host}`,
-      remoteCommand,
-    ];
-    const result = await execFileAsync("ssh", sshArgs, {
+  if (env.kind === "local") {
+    const result = await execFileAsync(command, args, {
       timeout: timeoutMs,
       maxBuffer: MAX_BUFFER_BYTES,
       windowsHide: true,
       encoding: "utf8",
+      ...(options.env ? { env: options.env } : {}),
     });
     return { stdout: result.stdout, stderr: result.stderr };
+  }
+
+  if (env.kind === "wsl") {
+    const distro = env.id.slice("wsl:".length);
+    if (!distro) {
+      throw new EnvironmentError("WSL 环境缺少发行版名称", 500);
+    }
+    const result = await execFileAsync(
+      "wsl.exe",
+      ["-d", distro, "-e", command, ...args],
+      {
+        timeout: timeoutMs,
+        maxBuffer: MAX_BUFFER_BYTES,
+        windowsHide: true,
+        encoding: "utf8",
+      },
+    );
+    return { stdout: result.stdout, stderr: result.stderr };
+  }
+
+  const sshEnv = env as SshEnvironment;
+  if (!sshEnv.user || !sshEnv.host) {
+    throw new EnvironmentError("SSH 环境缺少用户名或主机", 500);
+  }
+  const remoteCommand = [command, ...args].map(shellQuote).join(" ");
+  const sshArgs = [
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=5",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    ...(sshEnv.port ? ["-p", String(sshEnv.port)] : []),
+    `${sshEnv.user}@${sshEnv.host}`,
+    remoteCommand,
+  ];
+  const result = await execFileAsync("ssh", sshArgs, {
+    timeout: timeoutMs,
+    maxBuffer: MAX_BUFFER_BYTES,
+    windowsHide: true,
+    encoding: "utf8",
+  });
+  return { stdout: result.stdout, stderr: result.stderr };
+}
+
+export async function runInEnvironment(
+  env: Environment,
+  command: string,
+  args: string[],
+  options: RunOptions = {},
+): Promise<RunResult> {
+  try {
+    return await execInEnvironment(env, command, args, options);
   } catch (error) {
     if (error instanceof EnvironmentError) {
       throw error;
     }
-    throw mapEnvironmentError(error, env);
+    throw mapEnvironmentError(error, env, command);
   }
 }
 

@@ -83,7 +83,8 @@ app.get("/api/git-graph", async (req, res) => {
 app.get("/api/github/status", async (req, res) => {
   const rawRepo = typeof req.query.repo === "string" ? req.query.repo.trim() : "";
   try {
-    const status = await getStatus(rawRepo || null);
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const status = await getStatus(rawRepo || null, env);
     res.json(status);
   } catch (error) {
     respondError(res, error);
@@ -92,10 +93,11 @@ app.get("/api/github/status", async (req, res) => {
 
 app.get("/api/github/issues", async (req, res) => {
   try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
     const repo = resolveRepoParam(req.query.repo);
     const page = Math.max(1, parseNumberParam(req.query.page) ?? 1);
     const perPage = Math.min(100, Math.max(1, parseNumberParam(req.query.perPage) ?? 100));
-    const result = await listIssues(repo, page, perPage);
+    const result = await listIssues(repo, env, page, perPage);
     res.json(result);
   } catch (error) {
     respondError(res, error);
@@ -104,6 +106,7 @@ app.get("/api/github/issues", async (req, res) => {
 
 app.patch("/api/github/issues/:number", async (req, res) => {
   try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
     const repo = resolveRepoParam(req.query.repo);
     const issueNumber = Number(req.params.number);
     if (!Number.isInteger(issueNumber) || issueNumber <= 0) {
@@ -124,7 +127,7 @@ app.patch("/api/github/issues/:number", async (req, res) => {
       res.status(400).json({ error: "请求体不合法" });
       return;
     }
-    const updated = await patchIssue(repo, issueNumber, {
+    const updated = await patchIssue(repo, env, issueNumber, {
       state,
       addLabels: body.addLabels as string[] | undefined,
       removeLabels: body.removeLabels as string[] | undefined,
@@ -137,6 +140,7 @@ app.patch("/api/github/issues/:number", async (req, res) => {
 
 app.post("/api/github/issues", async (req, res) => {
   try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
     const repo = resolveRepoParam(req.query.repo);
     const body = req.body as { title?: unknown; body?: unknown; labels?: unknown };
     if (
@@ -147,7 +151,7 @@ app.post("/api/github/issues", async (req, res) => {
       res.status(400).json({ error: "请求体不合法" });
       return;
     }
-    const created = await createIssue(repo, {
+    const created = await createIssue(repo, env, {
       title: body.title,
       body: body.body,
       labels: body.labels,
