@@ -9,8 +9,9 @@
 
 已修改：调整类型导入路径、移除依赖注入与 workspace 解析层、去除与产品相关的内部 ref 过滤注释。
 
-原始项目版权归 Z.ai 及其贡献者所有，许可全文见
-<https://www.apache.org/licenses/LICENSE-2.0>。
+原始项目版权归 Z.ai 及其贡献者所有，许可全文随本仓库提供，见
+[`LICENSE-APACHE-2.0`](LICENSE-APACHE-2.0)；官方文本亦可在
+<https://www.apache.org/licenses/LICENSE-2.0> 获取。
 
 本仓库其余部分以 MIT 许可证发布，见 `LICENSE`；上列移植文件沿用 Apache-2.0，
 并保留原始版权与许可声明。
