@@ -32,7 +32,7 @@ English version: [README.md](README.md)
 - Node.js 20 及以上
 - 已安装并登录 [GitHub CLI](https://cli.github.com/)（`gh auth login`）
 
-只使用提交图谱时不需要 `gh`，看板功能需要。
+只使用提交图谱时不需要 `gh`，看板功能需要。读取 WSL 需要 Windows 且已安装 WSL；读取 SSH 主机需要 `ssh` 客户端并已配置免密登录。
 
 ## 快速开始
 
@@ -69,6 +69,18 @@ npm start
 | --- | --- | --- |
 | `GIT_GRAPH_API_PORT` | `3001` | 接口服务监听端口。刻意不使用 `PORT`：开发工具会注入它来指定前端端口，二者会冲突。 |
 | `GITHUB_TOKEN` | — | 可选。会以 `GH_TOKEN` 传给 `gh`。不设置时使用 CLI 已保存的登录态。该 token 不会返回给浏览器。 |
+
+## 连接远程环境
+
+除了运行本服务的机器，还可以读取 WSL 发行版或 SSH 主机里的仓库。只传回结果，不会把仓库克隆到本地。
+
+- **WSL** —— 通过 `wsl -l -q` 自动发现发行版（仅 Windows；其它平台会提示不适用）。
+- **SSH** —— 在环境管理面板里添加（用户、主机、端口、可选备注名）。只支持密钥免密登录，请先 `ssh-copy-id`；调用时带 `BatchMode=yes`，需要密码时会立即失败而不是挂住。
+- **范围** —— 接口只接受已保存列表中的环境，不会对从外部传入的任意主机执行命令。
+- **存储** —— SSH 连接保存在 `~/.git-graph/connections.json`，不存任何凭据。
+- **看板** —— 加载远程仓库后，看板会从它的 `origin` 推断 `owner/repo`，再由本机 `gh` 读取 GitHub。
+
+命令分别通过 `wsl.exe -d <发行版> -e` 和 `ssh` 执行，连接超时 5 秒、整体超时 30 秒。错误会区分「连不上」「认证失败」「目录不存在」「不是 git 仓库」。
 
 ## 实现思路
 
@@ -113,4 +125,4 @@ docs/           变更日志
 
 MIT，见 [LICENSE](LICENSE)。
 
-移植自 [zai-org/ZCode](https://github.com/zai-org/ZCode) 的文件沿用 Apache-2.0 并保留原始版权声明，具体文件见 [NOTICE.md](NOTICE.md)。
+移植自 [zai-org/ZCode](https://github.com/zai-org/ZCode) 的文件沿用 Apache-2.0 并保留原始版权声明，全文见 [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0)，具体文件见 [NOTICE.md](NOTICE.md)。

@@ -2,7 +2,14 @@ import express from "express";
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { getCommitGraph, GitGraphError } from "./gitGraph";
+import { getCommitGraph, getRepoInfo, GitGraphError } from "./gitGraph";
+import { EnvironmentError, testEnvironment } from "./executor";
+import {
+  addSshConnection,
+  deleteSshConnection,
+  getEnvironment,
+  listEnvironments,
+} from "./environments";
 import { GitHubError } from "./githubCli";
 import { createIssue, getStatus, listIssues, patchIssue } from "./githubIssues";
 
@@ -31,12 +38,21 @@ function resolveRepoParam(value: unknown): string {
   return repo;
 }
 
-function respondGitHubError(res: express.Response, error: unknown) {
-  if (error instanceof GitHubError) {
+function respondError(res: express.Response, error: unknown) {
+  if (
+    error instanceof GitHubError ||
+    error instanceof GitGraphError ||
+    error instanceof EnvironmentError
+  ) {
     res.status(error.statusCode).json({ error: error.message });
     return;
   }
   res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+}
+
+function resolveEnvParam(value: unknown): string {
+  const env = typeof value === "string" ? value.trim() : "";
+  return env || "local";
 }
 
 const app = express();
@@ -44,22 +60,23 @@ app.use(express.json());
 
 app.get("/api/git-graph", async (req, res) => {
   const rawPath = typeof req.query.path === "string" ? req.query.path.trim() : "";
-  const repoPath = rawPath || process.cwd();
 
   try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    if (!rawPath && env.kind !== "local") {
+      res.status(400).json({ error: "远程环境需要提供仓库路径" });
+      return;
+    }
+    const repoPath = rawPath || process.cwd();
     const result = await getCommitGraph(
       repoPath,
+      env,
       parseNumberParam(req.query.maxCount),
       parseNumberParam(req.query.skip),
     );
-    res.json(result);
+    res.json({ ...result, env: env.id });
   } catch (error) {
-    if (error instanceof GitGraphError) {
-      res.status(error.statusCode).json({ error: error.message });
-      return;
-    }
-
-    res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    respondError(res, error);
   }
 });
 
@@ -69,7 +86,7 @@ app.get("/api/github/status", async (req, res) => {
     const status = await getStatus(rawRepo || null);
     res.json(status);
   } catch (error) {
-    respondGitHubError(res, error);
+    respondError(res, error);
   }
 });
 
@@ -81,7 +98,7 @@ app.get("/api/github/issues", async (req, res) => {
     const result = await listIssues(repo, page, perPage);
     res.json(result);
   } catch (error) {
-    respondGitHubError(res, error);
+    respondError(res, error);
   }
 });
 
@@ -114,7 +131,7 @@ app.patch("/api/github/issues/:number", async (req, res) => {
     });
     res.json(updated);
   } catch (error) {
-    respondGitHubError(res, error);
+    respondError(res, error);
   }
 });
 
@@ -137,7 +154,82 @@ app.post("/api/github/issues", async (req, res) => {
     });
     res.status(201).json(created);
   } catch (error) {
-    respondGitHubError(res, error);
+    respondError(res, error);
+  }
+});
+
+app.get("/api/environments", async (_req, res) => {
+  try {
+    res.json(await listEnvironments());
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.post("/api/environments", async (req, res) => {
+  try {
+    const body = (req.body ?? {}) as {
+      label?: unknown;
+      user?: unknown;
+      host?: unknown;
+      port?: unknown;
+    };
+    if (typeof body.user !== "string" || typeof body.host !== "string") {
+      res.status(400).json({ error: "请提供用户名和主机" });
+      return;
+    }
+    if (body.label !== undefined && typeof body.label !== "string") {
+      res.status(400).json({ error: "备注名不合法" });
+      return;
+    }
+    if (body.port !== undefined && body.port !== null && typeof body.port !== "number") {
+      res.status(400).json({ error: "端口不合法" });
+      return;
+    }
+
+    const env = await addSshConnection({
+      label: typeof body.label === "string" ? body.label : undefined,
+      user: body.user,
+      host: body.host,
+      port: (body.port ?? null) as number | null,
+    });
+    res.status(201).json(env);
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.delete("/api/environments/:id", async (req, res) => {
+  try {
+    await deleteSshConnection(req.params.id);
+    res.status(204).end();
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.post("/api/environments/:id/test", async (req, res) => {
+  try {
+    const env = await getEnvironment(req.params.id);
+    await testEnvironment(env);
+    res.json({ ok: true });
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.get("/api/repo-info", async (req, res) => {
+  const rawPath = typeof req.query.path === "string" ? req.query.path.trim() : "";
+  if (!rawPath) {
+    res.status(400).json({ error: "请提供仓库路径" });
+    return;
+  }
+
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    res.json(await getRepoInfo(rawPath, env));
+  } catch (error) {
+    respondError(res, error);
   }
 });
 

@@ -32,7 +32,7 @@ A local web tool for reading a Git repository at a glance: commit history drawn 
 - Node.js 20 or newer
 - [GitHub CLI](https://cli.github.com/) installed and authenticated (`gh auth login`)
 
-The commit graph works without `gh`. The issue board needs it.
+The commit graph works without `gh`. The issue board needs it. Reading a WSL distribution needs Windows with WSL installed; reading an SSH host needs an `ssh` client and key-based login.
 
 ## Getting started
 
@@ -69,6 +69,18 @@ Then open http://127.0.0.1:3001 — Express serves both the API and the built fr
 | --- | --- | --- |
 | `GIT_GRAPH_API_PORT` | `3001` | Port the API listens on. `PORT` is deliberately ignored: dev tooling injects it to pick the frontend port. |
 | `GITHUB_TOKEN` | — | Optional. Forwarded to `gh` as `GH_TOKEN`. When unset, the CLI's stored login is used. The token is never returned to the browser. |
+
+## Remote environments
+
+Besides the machine running this service, a repository can be read inside a WSL distribution or on an SSH host. Only the result is transferred — nothing is cloned locally.
+
+- **WSL** — distributions are discovered automatically through `wsl -l -q` (Windows only; on other platforms the WSL section simply reports that it is not applicable).
+- **SSH** — add a host from the environment manager (user, host, port, optional label). Only key-based passwordless login is supported: run `ssh-copy-id` first. SSH is invoked with `BatchMode=yes`, so a password prompt fails fast instead of hanging.
+- **Scope** — the API only accepts environments that are present in the saved list; it never runs commands against an arbitrary host passed in from outside.
+- **Storage** — SSH entries live in `~/.git-graph/connections.json`. No credentials are stored.
+- **Board** — after loading a remote repository, the board infers `owner/repo` from its `origin` remote and reads GitHub through the local `gh` CLI.
+
+Commands go through `wsl.exe -d <distro> -e` or `ssh`, with a 5-second connect timeout and a 30-second overall timeout. Failures are reported as separate messages for unreachable host, authentication failure, missing directory, and "not a git repository".
 
 ## How it works
 
@@ -113,4 +125,4 @@ The commit graph layout algorithm and part of the `git log` parsing are ported f
 
 MIT — see [LICENSE](LICENSE).
 
-The files ported from [zai-org/ZCode](https://github.com/zai-org/ZCode) remain under Apache-2.0 with their original copyright; see [NOTICE.md](NOTICE.md) for which files those are.
+The files ported from [zai-org/ZCode](https://github.com/zai-org/ZCode) remain under Apache-2.0 with their original copyright; the full text is bundled at [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0), and [NOTICE.md](NOTICE.md) lists which files those are.

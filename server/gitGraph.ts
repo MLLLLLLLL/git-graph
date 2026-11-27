@@ -1,21 +1,17 @@
 // 移植自 zai-org/ZCode packages/services/src/git/repo/gitCliRepo.ts 的 getCommitGraph
 // 与解析函数（Apache-2.0），去掉了依赖注入与 workspace 解析层。
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import type {
   GitCommitGraphCommit,
   GitCommitGraphRef,
   GitCommitGraphResult,
 } from "../src/types";
-
-const execFileAsync = promisify(execFile);
+import { EnvironmentError, runInEnvironment, type Environment } from "./executor";
+import { parseGitHubRemote } from "./githubRepo";
 
 const DEFAULT_MAX_COUNT = 100;
 const MAX_MAX_COUNT = 200;
 const RECORD_SEPARATOR = "\x1e";
 const FIELD_SEPARATOR = "\x00";
-const MAX_BUFFER_BYTES = 16 * 1024 * 1024;
-const TIMEOUT_MS = 15_000;
 
 export class GitGraphError extends Error {
   constructor(
@@ -27,14 +23,9 @@ export class GitGraphError extends Error {
   }
 }
 
-async function runGit(args: string[], cwd: string) {
-  return execFileAsync("git", args, {
-    cwd,
-    maxBuffer: MAX_BUFFER_BYTES,
-    timeout: TIMEOUT_MS,
-    windowsHide: true,
-    encoding: "utf8",
-  });
+function runGit(env: Environment, repoPath: string, args: string[]) {
+  // 统一用 -C 指定仓库，这样本机、WSL、SSH 三种环境的行为一致。
+  return runInEnvironment(env, "git", ["-C", repoPath, ...args]);
 }
 
 function normalizeMaxCount(maxCount: number | undefined): number {
@@ -173,14 +164,19 @@ function isEmptyRepositoryMessage(message: string): boolean {
 
 export async function getCommitGraph(
   repoPath: string,
+  env: Environment,
   maxCount?: number,
   skip?: number,
 ): Promise<GitCommitGraphResult> {
   let repoRoot: string;
   try {
-    const { stdout } = await runGit(["rev-parse", "--show-toplevel"], repoPath);
+    const { stdout } = await runGit(env, repoPath, ["rev-parse", "--show-toplevel"]);
     repoRoot = stdout.trim();
-  } catch {
+  } catch (error) {
+    // 环境层已经给出精确原因（连不上 / 认证失败 / 不是仓库），原样抛出。
+    if (error instanceof EnvironmentError) {
+      throw error;
+    }
     throw new GitGraphError(`不是 Git 仓库：${repoPath}`, 400);
   }
 
@@ -193,28 +189,29 @@ export async function getCommitGraph(
 
   let stdout: string;
   try {
-    const result = await runGit(
-      [
-        "log",
-        "HEAD",
-        "--branches",
-        "--tags",
-        "--remotes",
-        "--date-order",
-        "--topo-order",
-        `--skip=${normalizedSkip}`,
-        `--max-count=${normalizedMaxCount + 1}`,
-        "--format=%H%x00%P%x00%an%x00%at%x00%s%x00%D%x1e",
-      ],
-      repoRoot,
-    );
+    const result = await runGit(env, repoRoot, [
+      "log",
+      "HEAD",
+      "--branches",
+      "--tags",
+      "--remotes",
+      "--date-order",
+      "--topo-order",
+      `--skip=${normalizedSkip}`,
+      `--max-count=${normalizedMaxCount + 1}`,
+      "--format=%H%x00%P%x00%an%x00%at%x00%s%x00%D%x1e",
+    ]);
     stdout = result.stdout;
   } catch (error) {
-    const message = readErrorMessage(error);
+    const message =
+      error instanceof EnvironmentError ? error.message : readErrorMessage(error);
     if (isEmptyRepositoryMessage(message)) {
       return { commits: [], hasMore: false, repoRoot };
     }
 
+    if (error instanceof EnvironmentError) {
+      throw error;
+    }
     throw new GitGraphError(`读取 Git 历史失败：${message}`, 500);
   }
 
@@ -224,4 +221,35 @@ export async function getCommitGraph(
     hasMore: parsedCommits.length > normalizedMaxCount,
     repoRoot,
   };
+}
+
+export interface RepoInfo {
+  repoRoot: string;
+  githubOwner: string | null;
+  githubRepo: string | null;
+}
+
+/** 在指定环境里定位仓库，并尝试从 origin 推断对应的 GitHub 仓库。 */
+export async function getRepoInfo(repoPath: string, env: Environment): Promise<RepoInfo> {
+  const { stdout } = await runGit(env, repoPath, ["rev-parse", "--show-toplevel"]);
+  const repoRoot = stdout.trim();
+  if (!repoRoot) {
+    throw new GitGraphError(`无法定位仓库根目录：${repoPath}`, 400);
+  }
+
+  let githubOwner: string | null = null;
+  let githubRepo: string | null = null;
+
+  try {
+    const origin = await runGit(env, repoRoot, ["remote", "get-url", "origin"]);
+    const parsed = parseGitHubRemote(origin.stdout.trim());
+    if (parsed) {
+      githubOwner = parsed.owner;
+      githubRepo = parsed.repo;
+    }
+  } catch {
+    // 没有 origin，或 remote 不是 GitHub：保持为空，由前端让用户手填。
+  }
+
+  return { repoRoot, githubOwner, githubRepo };
 }

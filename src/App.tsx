@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { fetchCommitGraph } from "./api";
+import { fetchCommitGraph, fetchEnvironments, fetchRepoInfo } from "./api";
 import { BoardPane } from "./components/BoardPane";
+import { EnvironmentManager } from "./components/EnvironmentManager";
+import { EnvironmentPicker } from "./components/EnvironmentPicker";
 import { GitGraphPane } from "./components/GitGraphPane";
 import { MoonIcon, SunIcon } from "./components/icons";
 import { ViewSwitcher, type AppView } from "./components/ViewSwitcher";
-import type { GitCommitGraphCommit } from "./types";
+import type { Environment, GitCommitGraphCommit } from "./types";
 
 const PAGE_SIZE = 50;
 
@@ -20,6 +22,8 @@ function readStoredTheme(): Theme {
   }
 }
 
+const FALLBACK_ENVIRONMENTS: Environment[] = [{ id: "local", kind: "local", label: "本机" }];
+
 export function App() {
   const [pathInput, setPathInput] = useState("");
   const [repoRoot, setRepoRoot] = useState<string | undefined>(undefined);
@@ -34,14 +38,37 @@ export function App() {
   const [view, setView] = useState<AppView>("graph");
   const [githubRepo, setGithubRepo] = useState("");
 
+  const [environments, setEnvironments] = useState<Environment[]>(FALLBACK_ENVIRONMENTS);
+  const [wslSupported, setWslSupported] = useState(false);
+  const [wslAvailable, setWslAvailable] = useState(false);
+  const [envId, setEnvId] = useState("local");
+  const [managerOpen, setManagerOpen] = useState(false);
+
   // 关闭/切换仓库后旧请求仍可能返回；用代号让过期结果失效。
   const generationRef = useRef(0);
   const activePathRef = useRef("");
+  const activeEnvRef = useRef("local");
   const loadingMoreRef = useRef(false);
 
-  const loadInitial = useCallback(async (repoPath: string) => {
+  const loadEnvironments = useCallback(async () => {
+    try {
+      const result = await fetchEnvironments();
+      setEnvironments(result.environments.length > 0 ? result.environments : FALLBACK_ENVIRONMENTS);
+      setWslSupported(result.wslSupported);
+      setWslAvailable(result.wslAvailable);
+      setEnvId((current) =>
+        result.environments.some((env) => env.id === current) ? current : "local",
+      );
+    } catch {
+      // 环境列表拿不到时退回只用本机，不影响原有的图谱功能。
+      setEnvironments(FALLBACK_ENVIRONMENTS);
+    }
+  }, []);
+
+  const loadInitial = useCallback(async (repoPath: string, env: string) => {
     const generation = ++generationRef.current;
     activePathRef.current = repoPath;
+    activeEnvRef.current = env;
     loadingMoreRef.current = false;
     setLoading(true);
     setLoadingMore(false);
@@ -52,12 +79,26 @@ export function App() {
     setSelectedCommitHash(null);
 
     try {
-      const result = await fetchCommitGraph(repoPath, PAGE_SIZE, 0);
+      const result = await fetchCommitGraph(repoPath, env, PAGE_SIZE, 0);
       if (generation !== generationRef.current) return;
       setCommits(result.commits);
       setHasMore(result.hasMore);
       setRepoRoot(result.repoRoot);
       setSelectedCommitHash(result.commits[0]?.hash ?? null);
+
+      // 顺带推断看板要用的 owner/repo：只在看板还没设过仓库时才填，不覆盖用户手动输入。
+      if (repoPath) {
+        void fetchRepoInfo(repoPath, env)
+          .then((info) => {
+            if (generation !== generationRef.current) return;
+            if (info.githubOwner && info.githubRepo) {
+              setGithubRepo((current) => current || `${info.githubOwner}/${info.githubRepo}`);
+            }
+          })
+          .catch(() => {
+            // 推断失败就让用户在看板里自己填。
+          });
+      }
     } catch (error: unknown) {
       if (generation !== generationRef.current) return;
       setErrorMessage(error instanceof Error ? error.message : String(error));
@@ -78,7 +119,11 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
-    void loadInitial("");
+    void loadEnvironments();
+  }, [loadEnvironments]);
+
+  useEffect(() => {
+    void loadInitial("", "local");
   }, [loadInitial]);
 
   const refresh = useCallback(async () => {
@@ -89,7 +134,12 @@ export function App() {
     setErrorMessage(null);
 
     try {
-      const result = await fetchCommitGraph(activePathRef.current, PAGE_SIZE, 0);
+      const result = await fetchCommitGraph(
+        activePathRef.current,
+        activeEnvRef.current,
+        PAGE_SIZE,
+        0,
+      );
       if (generation !== generationRef.current) return;
       setCommits(result.commits);
       setHasMore(result.hasMore);
@@ -114,7 +164,12 @@ export function App() {
     setErrorMessage(null);
 
     try {
-      const result = await fetchCommitGraph(activePathRef.current, PAGE_SIZE, commits.length);
+      const result = await fetchCommitGraph(
+        activePathRef.current,
+        activeEnvRef.current,
+        PAGE_SIZE,
+        commits.length,
+      );
       if (generation !== generationRef.current) return;
       setCommits((current) => [...current, ...result.commits]);
       setHasMore(result.hasMore);
@@ -132,22 +187,44 @@ export function App() {
   const handleSubmit = useCallback(
     (event: FormEvent) => {
       event.preventDefault();
-      void loadInitial(pathInput.trim());
+      void loadInitial(pathInput.trim(), envId);
     },
-    [loadInitial, pathInput],
+    [envId, loadInitial, pathInput],
   );
+
+  const handleEnvChange = useCallback(
+    (next: string) => {
+      setEnvId(next);
+      // 已经读过仓库的话，换环境后用同一个路径重新读一遍。
+      if (activePathRef.current) {
+        void loadInitial(activePathRef.current, next);
+      }
+    },
+    [loadInitial],
+  );
+
+  const activeEnvironment = environments.find((env) => env.id === envId);
+  const isRemote = activeEnvironment ? activeEnvironment.kind !== "local" : false;
 
   return (
     <div className="app">
       <header className="app__bar">
         <span className="app__brand">Git 图谱</span>
         <ViewSwitcher value={view} onChange={setView} />
+        <EnvironmentPicker
+          environments={environments}
+          value={envId}
+          onChange={handleEnvChange}
+          onManage={() => setManagerOpen(true)}
+        />
         <form className="app__form" onSubmit={handleSubmit}>
           <input
             className="app__input"
             value={pathInput}
             onChange={(event) => setPathInput(event.target.value)}
-            placeholder="输入仓库路径，留空使用服务端当前目录"
+            placeholder={
+              isRemote ? "目标机器上的仓库绝对路径，例如 /home/you/project" : "输入仓库路径，留空使用服务端当前目录"
+            }
             spellCheck={false}
           />
           <button type="submit" className="app__open" disabled={loading}>
@@ -168,6 +245,16 @@ export function App() {
           )}
         </button>
       </header>
+
+      {managerOpen ? (
+        <EnvironmentManager
+          environments={environments}
+          wslSupported={wslSupported}
+          wslAvailable={wslAvailable}
+          onClose={() => setManagerOpen(false)}
+          onChanged={loadEnvironments}
+        />
+      ) : null}
 
       <main className="app__main">
         <div className="view-panel" style={{ display: view === "graph" ? "flex" : "none" }}>
