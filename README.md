@@ -111,4 +111,6 @@ The commit graph layout algorithm and part of the `git log` parsing are ported f
 
 ## License
 
-Ported portions remain under Apache-2.0 as described in `NOTICE.md`. No license has been chosen for the rest of this repository yet.
+MIT — see [LICENSE](LICENSE).
+
+The files ported from [zai-org/ZCode](https://github.com/zai-org/ZCode) remain under Apache-2.0 with their original copyright; see [NOTICE.md](NOTICE.md) for which files those are.

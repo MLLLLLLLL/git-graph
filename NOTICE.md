@@ -11,3 +11,6 @@
 
 原始项目版权归 Z.ai 及其贡献者所有，许可全文见
 <https://www.apache.org/licenses/LICENSE-2.0>。
+
+本仓库其余部分以 MIT 许可证发布，见 `LICENSE`；上列移植文件沿用 Apache-2.0，
+并保留原始版权与许可声明。

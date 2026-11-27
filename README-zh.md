@@ -111,4 +111,6 @@ docs/           变更日志
 
 ## 许可证
 
-移植部分沿用 Apache-2.0，见 `NOTICE.md`。仓库其余部分尚未选定许可证。
+MIT，见 [LICENSE](LICENSE)。
+
+移植自 [zai-org/ZCode](https://github.com/zai-org/ZCode) 的文件沿用 Apache-2.0 并保留原始版权声明，具体文件见 [NOTICE.md](NOTICE.md)。
