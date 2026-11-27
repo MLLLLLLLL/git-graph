@@ -1,0 +1,114 @@
+# Git Graph
+
+A local web tool for reading a Git repository at a glance: commit history drawn as a branch graph, plus a kanban board for the repository's GitHub issues.
+
+中文说明见 [README-zh.md](README-zh.md).
+
+## Features
+
+**Commit graph**
+
+- Lane-based layout with merge curves and per-branch coloring
+- `HEAD`, branch, remote and tag refs shown as chips on each row
+- Hover a commit to highlight the edges connected to it
+- Click a commit to inspect its hash, author, date and parents
+- Load more history incrementally
+
+**Issue board**
+
+- Load any repository's issues through the local `gh` CLI
+- Two board sources: `status:*` labels, or open/closed state
+- Drag a card between columns to update the issue on GitHub. Updates apply optimistically and roll back per card if the request fails
+- Create issues without leaving the board
+- Load more issues incrementally
+
+**Interface**
+
+- Dark and light themes, remembered across sessions
+- No UI, charting or drag-and-drop libraries — plain SVG, CSS variables and native drag events
+
+## Requirements
+
+- Node.js 20 or newer
+- [GitHub CLI](https://cli.github.com/) installed and authenticated (`gh auth login`)
+
+The commit graph works without `gh`. The issue board needs it.
+
+## Getting started
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. The web app runs on port 5173 and proxies `/api` to the API server on port 3001.
+
+To run the production build instead:
+
+```bash
+npm run build
+npm start
+```
+
+Then open http://127.0.0.1:3001 — Express serves both the API and the built frontend.
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Run the API and web dev servers together |
+| `npm run dev:api` | API only, port 3001 |
+| `npm run dev:web` | Web only, port 5173 |
+| `npm run build` | Type-check, then build the frontend into `dist/` |
+| `npm start` | Serve the API plus the built frontend from port 3001 |
+| `npm test` | Run the vitest suite |
+
+## Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `GIT_GRAPH_API_PORT` | `3001` | Port the API listens on. `PORT` is deliberately ignored: dev tooling injects it to pick the frontend port. |
+| `GITHUB_TOKEN` | — | Optional. Forwarded to `gh` as `GH_TOKEN`. When unset, the CLI's stored login is used. The token is never returned to the browser. |
+
+## How it works
+
+**Commit graph.** The server runs `git log --topo-order --date-order` and parses the NUL-separated output into commits. The client feeds that list to a pure layout function that assigns lanes and pixel coordinates, then renders paths and nodes as plain SVG.
+
+**Issue board.** The server shells out to the `gh` CLI, so authentication is entirely the CLI's concern. Issues are normalized into a shared TypeScript shape, and a small strategy interface decides what the board columns are and how a move is expressed as an API patch — which lets the label-based and state-based boards share the same drag-and-drop code.
+
+## API
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/git-graph` | Commit history for a local repository path |
+| GET | `/api/github/status` | Login state and token scopes |
+| GET | `/api/github/issues` | Issue list with a pagination cursor |
+| POST | `/api/github/issues` | Create an issue |
+| PATCH | `/api/github/issues/:number` | Update state or labels |
+
+## Project structure
+
+```
+server/          Express API: git log parsing, gh CLI wrapper, GitHub routes
+src/
+  layout/        Commit graph layout (pure functions)
+  board/         Board column strategies (pure functions)
+  components/    UI components
+  hooks/         Data loading
+docs/            Change log
+```
+
+## Limitations
+
+- The board reads issues page by page; there is no search or filtering yet
+- Board sources are limited to `status:*` labels and open/closed. GitHub Projects v2 columns are designed but not implemented
+- Issue detail view, comments, and label/milestone management are designed but not implemented
+- Write actions require push access to the target repository; read-only repositories show the API's error and roll the card back
+
+## Attribution
+
+The commit graph layout algorithm and part of the `git log` parsing are ported from [zai-org/ZCode](https://github.com/zai-org/ZCode), licensed under Apache-2.0. See [NOTICE.md](NOTICE.md) for the exact files and the changes made.
+
+## License
+
+Ported portions remain under Apache-2.0 as described in `NOTICE.md`. No license has been chosen for the rest of this repository yet.

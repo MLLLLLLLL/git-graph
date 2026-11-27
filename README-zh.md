@@ -1,0 +1,114 @@
+# Git 图谱
+
+一个在本机运行的 Git 仓库阅读工具：把提交历史画成分支图谱，并把仓库的 GitHub issue 放进一块看板。
+
+English version: [README.md](README.md)
+
+## 功能
+
+**提交图谱**
+
+- 泳道式布局，带合并曲线和按分支区分的配色
+- 每行显示 `HEAD`、分支、远端和标签
+- 悬停提交高亮与之相连的连线
+- 点击查看哈希、作者、日期和父提交
+- 历史较长时可分段加载
+
+**Issue 看板**
+
+- 通过本机 `gh` CLI 读取任意仓库的 issue
+- 两种分列方式：按 `status:*` 标签，或按 open/closed 状态
+- 在列之间拖拽卡片即可更新 GitHub 上的 issue，界面先乐观更新，失败时只回滚这一张卡
+- 可直接在看板里新建 issue
+- issue 可分页加载更多
+
+**界面**
+
+- 深色与浅色主题，选择会被记住
+- 没有引入 UI、图表或拖拽库——只用原生 SVG、CSS 变量和浏览器拖拽事件
+
+## 环境要求
+
+- Node.js 20 及以上
+- 已安装并登录 [GitHub CLI](https://cli.github.com/)（`gh auth login`）
+
+只使用提交图谱时不需要 `gh`，看板功能需要。
+
+## 快速开始
+
+```bash
+npm install
+npm run dev
+```
+
+打开 http://localhost:5173 。前端跑在 5173，并把 `/api` 代理到 3001 的接口服务。
+
+如果要用生产构建：
+
+```bash
+npm run build
+npm start
+```
+
+然后打开 http://127.0.0.1:3001 ，Express 会同时提供接口和构建好的前端。
+
+## 脚本
+
+| 命令 | 说明 |
+| --- | --- |
+| `npm run dev` | 同时启动接口与前端开发服务 |
+| `npm run dev:api` | 只启动接口服务，端口 3001 |
+| `npm run dev:web` | 只启动前端开发服务，端口 5173 |
+| `npm run build` | 类型检查后把前端构建到 `dist/` |
+| `npm start` | 用 3001 端口同时提供接口与构建产物 |
+| `npm test` | 运行 vitest 测试 |
+
+## 配置
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `GIT_GRAPH_API_PORT` | `3001` | 接口服务监听端口。刻意不使用 `PORT`：开发工具会注入它来指定前端端口，二者会冲突。 |
+| `GITHUB_TOKEN` | — | 可选。会以 `GH_TOKEN` 传给 `gh`。不设置时使用 CLI 已保存的登录态。该 token 不会返回给浏览器。 |
+
+## 实现思路
+
+**提交图谱**：接口层执行 `git log --topo-order --date-order`，按 NUL 分隔解析出提交；前端把提交列表交给一个纯函数完成泳道分配与像素坐标计算，再用原生 SVG 画出连线与节点。
+
+**Issue 看板**：接口层调用 `gh` CLI，认证完全交给 CLI 处理。issue 被归一化成前后端共享的类型，再由一个很小的策略接口决定「看板有哪些列」以及「移动一张卡对应什么请求」——因此按标签和按状态两种看板共用同一套拖拽代码。
+
+## 接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/git-graph` | 本地仓库的提交历史 |
+| GET | `/api/github/status` | 登录状态与 token scopes |
+| GET | `/api/github/issues` | issue 列表，带分页游标 |
+| POST | `/api/github/issues` | 新建 issue |
+| PATCH | `/api/github/issues/:number` | 修改状态或标签 |
+
+## 目录结构
+
+```
+server/          Express 接口层：git log 解析、gh CLI 封装、GitHub 路由
+src/
+  layout/        提交图谱布局（纯函数）
+  board/         看板列策略（纯函数）
+  components/    界面组件
+  hooks/         数据加载
+docs/           变更日志
+```
+
+## 已知限制
+
+- 看板按页读取 issue，暂不支持搜索和筛选
+- 分列方式只有 `status:*` 标签和 open/closed 两种；GitHub Projects v2 自定义列已经设计但尚未实现
+- issue 详情、评论、标签与里程碑管理已经设计但尚未实现
+- 写操作需要对目标仓库有推送权限；只读仓库会显示接口返回的错误并让卡片回弹
+
+## 来源声明
+
+提交图谱的布局算法与部分 `git log` 解析移植自 [zai-org/ZCode](https://github.com/zai-org/ZCode)（Apache-2.0）。具体文件与改动见 [NOTICE.md](NOTICE.md)。
+
+## 许可证
+
+移植部分沿用 Apache-2.0，见 `NOTICE.md`。仓库其余部分尚未选定许可证。
