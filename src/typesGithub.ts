@@ -50,3 +50,21 @@ export interface IssuePatch {
   addLabels?: string[];
   removeLabels?: string[];
 }
+
+export interface GhComment {
+  id: number;
+  author: string | null;
+  body: string;
+  createdAt: string;
+  url: string;
+}
+
+export interface GhIssueCommitLink {
+  issueNumber: number;
+  commits: Array<{ hash: string; authoredAtMs: number; subject: string }>;
+}
+
+export interface CommitLinkScanResult {
+  links: GhIssueCommitLink[];
+  truncated: boolean;
+}

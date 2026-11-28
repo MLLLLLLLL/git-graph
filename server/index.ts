@@ -11,7 +11,16 @@ import {
   listEnvironments,
 } from "./environments";
 import { GitHubError } from "./githubCli";
-import { createIssue, getStatus, listIssues, patchIssue } from "./githubIssues";
+import {
+  createComment,
+  createIssue,
+  getIssue,
+  getStatus,
+  listComments,
+  listIssues,
+  patchIssue,
+} from "./githubIssues";
+import { scanCommitIssueLinks } from "./commitLinks";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 不用 PORT：开发服务器会注入 PORT 来指定前端端口，会与 API 端口冲突。
@@ -53,6 +62,11 @@ function respondError(res: express.Response, error: unknown) {
 function resolveEnvParam(value: unknown): string {
   const env = typeof value === "string" ? value.trim() : "";
   return env || "local";
+}
+
+function parseIssueNumber(value: string): number | null {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 const app = express();
@@ -232,6 +246,72 @@ app.get("/api/repo-info", async (req, res) => {
   try {
     const env = await getEnvironment(resolveEnvParam(req.query.env));
     res.json(await getRepoInfo(rawPath, env));
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.get("/api/github/issues/:number", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    const issueNumber = parseIssueNumber(req.params.number);
+    if (issueNumber === null) {
+      res.status(400).json({ error: "issue 编号不合法" });
+      return;
+    }
+    res.json(await getIssue(repo, env, issueNumber));
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.get("/api/github/issues/:number/comments", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    const issueNumber = parseIssueNumber(req.params.number);
+    if (issueNumber === null) {
+      res.status(400).json({ error: "issue 编号不合法" });
+      return;
+    }
+    res.json({ comments: await listComments(repo, env, issueNumber) });
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.post("/api/github/issues/:number/comments", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    const issueNumber = parseIssueNumber(req.params.number);
+    if (issueNumber === null) {
+      res.status(400).json({ error: "issue 编号不合法" });
+      return;
+    }
+    const body = (req.body ?? {}) as { body?: unknown };
+    if (typeof body.body !== "string") {
+      res.status(400).json({ error: "评论内容不能为空" });
+      return;
+    }
+    const comment = await createComment(repo, env, issueNumber, body.body);
+    res.status(201).json(comment);
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.get("/api/github/issue-commits", async (req, res) => {
+  const rawPath = typeof req.query.path === "string" ? req.query.path.trim() : "";
+  if (!rawPath) {
+    res.status(400).json({ error: "请提供仓库路径" });
+    return;
+  }
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const maxCommits = Math.min(5000, Math.max(1, parseNumberParam(req.query.maxCommits) ?? 2000));
+    res.json(await scanCommitIssueLinks(rawPath, env, maxCommits));
   } catch (error) {
     respondError(res, error);
   }

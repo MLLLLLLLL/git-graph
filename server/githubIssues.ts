@@ -1,4 +1,5 @@
 import type {
+  GhComment,
   GhIssue,
   GhIssuePage,
   GhLabel,
@@ -202,4 +203,63 @@ export async function patchIssue(
 
   const updated = await runGhApi<RawIssue>(env, args);
   return normalizeIssue(updated);
+}
+
+interface RawComment {
+  id: number;
+  body: string | null;
+  created_at: string;
+  html_url: string;
+  user: { login: string } | null;
+}
+
+function normalizeComment(raw: RawComment): GhComment {
+  return {
+    id: raw.id,
+    author: raw.user?.login ?? null,
+    body: raw.body ?? "",
+    createdAt: raw.created_at,
+    url: raw.html_url,
+  };
+}
+
+export async function getIssue(
+  repo: string,
+  env: Environment,
+  issueNumber: number,
+): Promise<GhIssue> {
+  const raw = await runGhApi<RawIssue>(env, [`repos/${repo}/issues/${issueNumber}`]);
+  return normalizeIssue(raw);
+}
+
+export async function listComments(
+  repo: string,
+  env: Environment,
+  issueNumber: number,
+): Promise<GhComment[]> {
+  const raw = await runGhApi<RawComment[]>(env, [
+    `repos/${repo}/issues/${issueNumber}/comments?per_page=100`,
+  ]);
+  return raw.map(normalizeComment);
+}
+
+export async function createComment(
+  repo: string,
+  env: Environment,
+  issueNumber: number,
+  body: string,
+): Promise<GhComment> {
+  const trimmed = body.trim();
+  if (!trimmed) {
+    throw new GitHubError("评论内容不能为空", 400);
+  }
+
+  const raw = await runGhApi<RawComment>(env, [
+    `repos/${repo}/issues/${issueNumber}/comments`,
+    "--method",
+    "POST",
+    "-f",
+    `body=${trimmed}`,
+  ]);
+  return normalizeComment(raw);
 }

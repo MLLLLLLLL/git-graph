@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchCommitGraph, fetchEnvironments, fetchRepoInfo } from "./api";
+import { fetchCommitIssueLinks } from "./apiGithub";
 import { BoardPane } from "./components/BoardPane";
 import { EnvironmentManager } from "./components/EnvironmentManager";
 import { EnvironmentPicker } from "./components/EnvironmentPicker";
+import { GanttPane } from "./components/GanttPane";
 import { GitGraphPane } from "./components/GitGraphPane";
 import { MoonIcon, SunIcon } from "./components/icons";
 import { ViewSwitcher, type AppView } from "./components/ViewSwitcher";
+import { useIssues } from "./hooks/useIssues";
 import type { Environment, GitCommitGraphCommit } from "./types";
+import type { GhIssueCommitLink } from "./typesGithub";
 
 const PAGE_SIZE = 50;
 
@@ -43,6 +47,11 @@ export function App() {
   const [wslAvailable, setWslAvailable] = useState(false);
   const [envId, setEnvId] = useState("local");
   const [managerOpen, setManagerOpen] = useState(false);
+  const [commitLinks, setCommitLinks] = useState<GhIssueCommitLink[]>([]);
+  const [linksTruncated, setLinksTruncated] = useState(false);
+
+  // 看板与甘特共用同一份 issue 数据，切视图不会重复请求。
+  const issuesState = useIssues(githubRepo, envId);
 
   // 关闭/切换仓库后旧请求仍可能返回；用代号让过期结果失效。
   const generationRef = useRef(0);
@@ -62,6 +71,23 @@ export function App() {
     } catch {
       // 环境列表拿不到时退回只用本机，不影响原有的图谱功能。
       setEnvironments(FALLBACK_ENVIRONMENTS);
+    }
+  }, []);
+
+  const loadCommitLinks = useCallback(async (repoPath: string, env: string) => {
+    if (!repoPath) {
+      setCommitLinks([]);
+      setLinksTruncated(false);
+      return;
+    }
+    try {
+      const result = await fetchCommitIssueLinks(repoPath, env);
+      setCommitLinks(result.links);
+      setLinksTruncated(result.truncated);
+    } catch {
+      // 提交关联是增强信息，抓不到就留空，不影响甘特主体。
+      setCommitLinks([]);
+      setLinksTruncated(false);
     }
   }, []);
 
@@ -99,6 +125,7 @@ export function App() {
             // 推断失败就让用户在看板里自己填。
           });
       }
+      void loadCommitLinks(repoPath, env);
     } catch (error: unknown) {
       if (generation !== generationRef.current) return;
       setErrorMessage(error instanceof Error ? error.message : String(error));
@@ -107,7 +134,7 @@ export function App() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [loadCommitLinks]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -284,7 +311,25 @@ export function App() {
             key={`${envId}:${githubRepo}`}
             repo={githubRepo}
             env={envId}
+            issues={issuesState.issues}
+            loading={issuesState.loading}
+            loadingMore={issuesState.loadingMore}
+            hasMore={issuesState.hasMore}
+            error={issuesState.error}
+            reload={issuesState.reload}
+            loadMore={issuesState.loadMore}
             onRepoChange={setGithubRepo}
+          />
+        </div>
+        <div className="view-panel" style={{ display: view === "gantt" ? "flex" : "none" }}>
+          <GanttPane
+            repo={githubRepo}
+            issues={issuesState.issues}
+            links={commitLinks}
+            linksTruncated={linksTruncated}
+            loading={issuesState.loading}
+            error={issuesState.error}
+            onRefresh={() => void issuesState.reload()}
           />
         </div>
       </main>

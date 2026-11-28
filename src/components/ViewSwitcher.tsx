@@ -1,8 +1,9 @@
-export type AppView = "graph" | "board";
+export type AppView = "graph" | "board" | "gantt";
 
 const OPTIONS: Array<{ id: AppView; label: string }> = [
   { id: "graph", label: "图谱" },
   { id: "board", label: "看板" },
+  { id: "gantt", label: "甘特" },
 ];
 
 export function ViewSwitcher({

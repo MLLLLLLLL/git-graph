@@ -5,10 +5,12 @@ export function IssueCard({
   issue,
   onDragStart,
   onDragEnd,
+  onSelect,
 }: {
   issue: GhIssue;
   onDragStart: (event: DragEvent<HTMLDivElement>, issue: GhIssue) => void;
   onDragEnd: () => void;
+  onSelect: (issueNumber: number) => void;
 }) {
   return (
     <div
@@ -16,6 +18,7 @@ export function IssueCard({
       draggable
       onDragStart={(event) => onDragStart(event, issue)}
       onDragEnd={onDragEnd}
+      onClick={() => onSelect(issue.number)}
       title={issue.title}
     >
       <div className="issue-card__title">{issue.title}</div>

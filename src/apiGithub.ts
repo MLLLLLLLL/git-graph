@@ -1,4 +1,11 @@
-import type { GhIssue, GhIssuePage, GitHubStatus, IssuePatch } from "./typesGithub";
+import type {
+  CommitLinkScanResult,
+  GhComment,
+  GhIssue,
+  GhIssuePage,
+  GitHubStatus,
+  IssuePatch,
+} from "./typesGithub";
 
 async function readError(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -75,4 +82,52 @@ export async function patchIssue(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patch),
   });
+}
+
+export async function fetchIssueDetail(
+  repo: string,
+  env: string,
+  issueNumber: number,
+): Promise<GhIssue> {
+  const params = new URLSearchParams({ repo, env });
+  return requestJson<GhIssue>(`/api/github/issues/${issueNumber}?${params.toString()}`);
+}
+
+export async function fetchComments(
+  repo: string,
+  env: string,
+  issueNumber: number,
+): Promise<GhComment[]> {
+  const params = new URLSearchParams({ repo, env });
+  const result = await requestJson<{ comments: GhComment[] }>(
+    `/api/github/issues/${issueNumber}/comments?${params.toString()}`,
+  );
+  return result.comments;
+}
+
+export async function createComment(
+  repo: string,
+  env: string,
+  issueNumber: number,
+  body: string,
+): Promise<GhComment> {
+  const params = new URLSearchParams({ repo, env });
+  return requestJson<GhComment>(`/api/github/issues/${issueNumber}/comments?${params.toString()}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body }),
+  });
+}
+
+export async function fetchCommitIssueLinks(
+  repoPath: string,
+  env: string,
+  maxCommits = 2000,
+): Promise<CommitLinkScanResult> {
+  const params = new URLSearchParams({
+    path: repoPath,
+    env,
+    maxCommits: String(maxCommits),
+  });
+  return requestJson<CommitLinkScanResult>(`/api/github/issue-commits?${params.toString()}`);
 }

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import { patchIssue } from "../apiGithub";
 import { createStatusStrategy, type StatusSource } from "../board/statusStrategy";
-import { useIssues } from "../hooks/useIssues";
 import type { GhIssue, IssuePatch } from "../typesGithub";
 import { BoardColumn } from "./BoardColumn";
 import { IssueComposer } from "./IssueComposer";
+import { IssueDetail } from "./IssueDetail";
 
 const SOURCE_OPTIONS: Array<{ id: string; label: string; source: StatusSource }> = [
   { id: "label", label: "按标签", source: { kind: "label", prefix: "status:" } },
@@ -15,10 +15,24 @@ const SOURCE_OPTIONS: Array<{ id: string; label: string; source: StatusSource }>
 export function BoardPane({
   repo,
   env,
+  issues,
+  loading,
+  loadingMore,
+  hasMore,
+  error,
+  reload,
+  loadMore,
   onRepoChange,
 }: {
   repo: string;
   env: string;
+  issues: GhIssue[];
+  loading: boolean;
+  loadingMore: boolean;
+  hasMore: boolean;
+  error: string | null;
+  reload: () => Promise<void>;
+  loadMore: () => Promise<void>;
   onRepoChange: (next: string) => void;
 }) {
   const [repoInput, setRepoInput] = useState(repo);
@@ -26,7 +40,7 @@ export function BoardPane({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [issuesOverride, setIssuesOverride] = useState<GhIssue[] | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const { issues, loading, loadingMore, hasMore, error, reload, loadMore } = useIssues(repo, env);
+  const [selectedNumber, setSelectedNumber] = useState<number | null>(null);
   const dragRef = useRef<{ number: number; from: string } | null>(null);
   const pendingRef = useRef<Set<number>>(new Set());
 
@@ -181,20 +195,31 @@ export function BoardPane({
       ) : issues.length === 0 ? (
         <div className="board-pane__message">这个仓库还没有 issue</div>
       ) : (
-        <div className="board-pane__columns">
-          {strategy.columns.map((column) => (
-            <BoardColumn
-              key={column.id}
-              column={column}
-              issues={grouped.get(column.id) ?? []}
-              isDropTarget={dropTarget === column.id}
-              onDragOver={handleDragOver}
-              onDragLeave={() => setDropTarget(null)}
-              onDrop={(event, id) => void handleDrop(event, id)}
-              onCardDragStart={handleCardDragStart}
-              onCardDragEnd={handleCardDragEnd}
+        <div className="board-pane__body">
+          <div className="board-pane__columns">
+            {strategy.columns.map((column) => (
+              <BoardColumn
+                key={column.id}
+                column={column}
+                issues={grouped.get(column.id) ?? []}
+                isDropTarget={dropTarget === column.id}
+                onDragOver={handleDragOver}
+                onDragLeave={() => setDropTarget(null)}
+                onDrop={(event, id) => void handleDrop(event, id)}
+                onCardDragStart={handleCardDragStart}
+                onCardDragEnd={handleCardDragEnd}
+                onSelectIssue={setSelectedNumber}
+              />
+            ))}
+          </div>
+          {selectedNumber !== null ? (
+            <IssueDetail
+              repo={repo}
+              env={env}
+              issueNumber={selectedNumber}
+              onClose={() => setSelectedNumber(null)}
             />
-          ))}
+          ) : null}
         </div>
       )}
 
