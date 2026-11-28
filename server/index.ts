@@ -28,6 +28,7 @@ import {
   listMilestones,
   updateMilestone,
 } from "./githubMilestones";
+import { getProjectBoard, listProjects, updateProjectIssueStatus } from "./githubProjects";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 不用 PORT：开发服务器会注入 PORT 来指定前端端口，会与 API 端口冲突。
@@ -482,6 +483,53 @@ app.delete("/api/github/milestones/:number", async (req, res) => {
     }
     await deleteMilestone(repo, env, milestoneNumber);
     res.status(204).end();
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.get("/api/github/projects", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    res.json({ projects: await listProjects(repo, env) });
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.get("/api/github/projects/:id/board", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    res.json(await getProjectBoard(env, req.params.id));
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.post("/api/github/projects/:id/issues/:number/status", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    const issueNumber = parseIssueNumber(req.params.number);
+    if (issueNumber === null) {
+      res.status(400).json({ error: "issue 编号不合法" });
+      return;
+    }
+    const body = (req.body ?? {}) as { fieldId?: unknown; optionId?: unknown };
+    if (typeof body.fieldId !== "string" || typeof body.optionId !== "string") {
+      res.status(400).json({ error: "请提供 fieldId 与 optionId" });
+      return;
+    }
+    const itemId = await updateProjectIssueStatus({
+      repo,
+      env,
+      projectId: req.params.id,
+      issueNumber,
+      fieldId: body.fieldId,
+      optionId: body.optionId,
+    });
+    res.json({ itemId });
   } catch (error) {
     respondError(res, error);
   }

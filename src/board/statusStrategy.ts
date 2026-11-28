@@ -1,6 +1,15 @@
-import type { GhIssue, IssuePatch } from "../typesGithub";
+import type { GhIssue, GhProjectItemState, GhStatusOption, IssuePatch } from "../typesGithub";
 
-export type StatusSource = { kind: "label"; prefix: string } | { kind: "state" };
+export type StatusSource =
+  | { kind: "label"; prefix: string }
+  | { kind: "state" }
+  | {
+      kind: "project";
+      projectId: string;
+      fieldId: string;
+      options: GhStatusOption[];
+      items: Record<number, GhProjectItemState>;
+    };
 
 export interface BoardColumn {
   id: string;
@@ -8,6 +17,7 @@ export interface BoardColumn {
 }
 
 export interface StatusStrategy {
+  kind: StatusSource["kind"];
   columns: BoardColumn[];
   columnOf(issue: GhIssue): string;
   patchFor(issue: GhIssue, toColumnId: string): IssuePatch;
@@ -33,6 +43,7 @@ function createLabelStrategy(prefix: string): StatusStrategy {
   const known = new Set(columns.map((column) => column.id));
 
   return {
+    kind: "label",
     columns: [...columns, NONE_COLUMN],
     columnOf(issue) {
       const match = issue.labels.find(
@@ -57,6 +68,7 @@ function createLabelStrategy(prefix: string): StatusStrategy {
 
 function createStateStrategy(): StatusStrategy {
   return {
+    kind: "state",
     columns: [...STATE_COLUMNS],
     columnOf(issue) {
       return issue.state;
@@ -67,6 +79,33 @@ function createStateStrategy(): StatusStrategy {
   };
 }
 
+function createProjectStrategy(
+  source: Extract<StatusSource, { kind: "project" }>,
+): StatusStrategy {
+  return {
+    kind: "project",
+    columns: [
+      ...source.options.map((option) => ({ id: option.id, title: option.name })),
+      NONE_COLUMN,
+    ],
+    columnOf(issue) {
+      // JSON 序列化后键是字符串，用 number 索引照样命中。
+      const state = source.items[issue.number];
+      return state?.optionId ?? NONE_COLUMN.id;
+    },
+    patchFor() {
+      // project 模式由调用方走 GraphQL mutation，不产出 issue patch。
+      return {};
+    },
+  };
+}
+
 export function createStatusStrategy(source: StatusSource): StatusStrategy {
-  return source.kind === "state" ? createStateStrategy() : createLabelStrategy(source.prefix);
+  if (source.kind === "state") {
+    return createStateStrategy();
+  }
+  if (source.kind === "project") {
+    return createProjectStrategy(source);
+  }
+  return createLabelStrategy(source.prefix);
 }

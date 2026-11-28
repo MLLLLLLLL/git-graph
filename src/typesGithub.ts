@@ -68,3 +68,29 @@ export interface CommitLinkScanResult {
   links: GhIssueCommitLink[];
   truncated: boolean;
 }
+
+export interface GhStatusOption {
+  id: string;
+  name: string;
+  color: string | null;
+}
+
+export interface GhProjectSummary {
+  id: string;
+  number: number;
+  title: string;
+}
+
+export interface GhProjectItemState {
+  itemId: string;
+  optionId: string | null;
+}
+
+export interface GhProjectBoard {
+  projectId: string;
+  fieldId: string;
+  fieldName: string;
+  options: GhStatusOption[];
+  /** key 是 issue number；经 JSON 序列化后键为字符串，读取时用 String(number)。 */
+  items: Record<number, GhProjectItemState>;
+}

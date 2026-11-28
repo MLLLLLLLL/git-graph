@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent } from "react";
-import { patchIssue } from "../apiGithub";
+import {
+  fetchProjectBoard,
+  fetchProjects,
+  patchIssue,
+  updateProjectStatus,
+} from "../apiGithub";
 import { createStatusStrategy, type StatusSource } from "../board/statusStrategy";
-import type { GhIssue, IssuePatch } from "../typesGithub";
+import type { GhIssue, GhProjectBoard, GhProjectSummary, IssuePatch } from "../typesGithub";
 import { BoardColumn } from "./BoardColumn";
 import { IssueComposer } from "./IssueComposer";
 import { IssueDetail } from "./IssueDetail";
 import { MetadataManager } from "./MetadataManager";
 
-const SOURCE_OPTIONS: Array<{ id: string; label: string; source: StatusSource }> = [
-  { id: "label", label: "按标签", source: { kind: "label", prefix: "status:" } },
-  { id: "state", label: "按开关状态", source: { kind: "state" } },
+const SOURCE_OPTIONS: Array<{ id: string; label: string }> = [
+  { id: "label", label: "按标签" },
+  { id: "state", label: "按开关状态" },
+  { id: "project", label: "按项目状态" },
 ];
 
 export function BoardPane({
@@ -46,8 +52,108 @@ export function BoardPane({
   const dragRef = useRef<{ number: number; from: string } | null>(null);
   const pendingRef = useRef<Set<number>>(new Set());
 
-  const source = SOURCE_OPTIONS.find((item) => item.id === sourceId)!.source;
-  const strategy = useMemo(() => createStatusStrategy(source), [source]);
+  const [projects, setProjects] = useState<GhProjectSummary[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [projectBoard, setProjectBoard] = useState<GhProjectBoard | null>(null);
+  const [projectOverride, setProjectOverride] = useState<Map<number, string>>(new Map());
+  const [projectError, setProjectError] = useState<string | null>(null);
+  const [projectLoading, setProjectLoading] = useState(false);
+
+  const source = useMemo<StatusSource | null>(() => {
+    if (sourceId === "label") {
+      return { kind: "label", prefix: "status:" };
+    }
+    if (sourceId === "state") {
+      return { kind: "state" };
+    }
+    if (!projectBoard) {
+      return null;
+    }
+    const items = { ...projectBoard.items };
+    for (const [number, optionId] of projectOverride) {
+      items[number] = {
+        itemId: items[number]?.itemId ?? "",
+        optionId: optionId === "none" ? null : optionId,
+      };
+    }
+    return {
+      kind: "project",
+      projectId: projectBoard.projectId,
+      fieldId: projectBoard.fieldId,
+      options: projectBoard.options,
+      items,
+    };
+  }, [projectBoard, projectOverride, sourceId]);
+
+  const strategy = useMemo(() => (source ? createStatusStrategy(source) : null), [source]);
+
+  useEffect(() => {
+    if (sourceId !== "project" || !repo.trim()) {
+      setProjects([]);
+      setSelectedProjectId("");
+      setProjectBoard(null);
+      setProjectError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setProjectLoading(true);
+    setProjectError(null);
+
+    void fetchProjects(repo, env)
+      .then((list) => {
+        if (cancelled) return;
+        setProjects(list);
+        setSelectedProjectId((current) =>
+          list.some((project) => project.id === current) ? current : "",
+        );
+      })
+      .catch((caught: unknown) => {
+        if (cancelled) return;
+        setProjectError(caught instanceof Error ? caught.message : String(caught));
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setProjectLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [env, repo, sourceId]);
+
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setProjectBoard(null);
+      return;
+    }
+
+    let cancelled = false;
+    setProjectLoading(true);
+    setProjectError(null);
+
+    void fetchProjectBoard(env, selectedProjectId)
+      .then((board) => {
+        if (cancelled) return;
+        setProjectBoard(board);
+        setProjectOverride(new Map());
+      })
+      .catch((caught: unknown) => {
+        if (cancelled) return;
+        setProjectError(caught instanceof Error ? caught.message : String(caught));
+        setProjectBoard(null);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setProjectLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [env, selectedProjectId]);
 
   const currentIssues = issuesOverride ?? issues;
 
@@ -58,6 +164,9 @@ export function BoardPane({
 
   const grouped = useMemo(() => {
     const map = new Map<string, GhIssue[]>();
+    if (!strategy) {
+      return map;
+    }
     for (const column of strategy.columns) {
       map.set(column.id, []);
     }
@@ -74,7 +183,7 @@ export function BoardPane({
   function handleCardDragStart(event: DragEvent<HTMLDivElement>, issue: GhIssue) {
     event.dataTransfer.setData("text/plain", String(issue.number));
     event.dataTransfer.effectAllowed = "move";
-    dragRef.current = { number: issue.number, from: strategy.columnOf(issue) };
+    dragRef.current = { number: issue.number, from: strategy?.columnOf(issue) ?? "none" };
   }
 
   function handleCardDragEnd() {
@@ -98,6 +207,48 @@ export function BoardPane({
     }
     // 拖拽被取消后 dragRef 可能残留；用 dataTransfer 校验这次 drop 确实来自该卡片。
     if (event.dataTransfer.getData("text/plain") !== String(dragging.number)) {
+      return;
+    }
+    if (!strategy) {
+      return;
+    }
+
+    if (strategy.kind === "project") {
+      if (!projectBoard || columnId === "none") {
+        return;
+      }
+      // 项目模式不产出 issue patch，直接走 GraphQL mutation，并先本地占位。
+      const previous =
+        projectOverride.get(dragging.number) ??
+        projectBoard.items[dragging.number]?.optionId ??
+        null;
+      pendingRef.current.add(dragging.number);
+      setActionError(null);
+      setProjectOverride((current) => new Map(current).set(dragging.number, columnId));
+
+      try {
+        await updateProjectStatus(
+          repo,
+          env,
+          projectBoard.projectId,
+          dragging.number,
+          projectBoard.fieldId,
+          columnId,
+        );
+      } catch (error) {
+        setProjectOverride((current) => {
+          const next = new Map(current);
+          if (previous) {
+            next.set(dragging.number, previous);
+          } else {
+            next.delete(dragging.number);
+          }
+          return next;
+        });
+        setActionError(error instanceof Error ? error.message : String(error));
+      } finally {
+        pendingRef.current.delete(dragging.number);
+      }
       return;
     }
 
@@ -170,6 +321,24 @@ export function BoardPane({
             </button>
           ))}
         </div>
+        {sourceId === "project" ? (
+          <select
+            className="env-picker__select"
+            value={selectedProjectId}
+            onChange={(event) => setSelectedProjectId(event.target.value)}
+            disabled={projectLoading || projects.length === 0}
+            aria-label="选择项目"
+          >
+            <option value="">
+              {projectLoading ? "读取中…" : projects.length === 0 ? "没有可用项目" : "选择项目…"}
+            </option>
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.title}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <button
           type="button"
           className="env-picker__manage"
@@ -209,6 +378,10 @@ export function BoardPane({
         <div className="board-pane__message">正在读取 issue…</div>
       ) : issues.length === 0 ? (
         <div className="board-pane__message">这个仓库还没有 issue</div>
+      ) : !strategy ? (
+        <div className="board-pane__message">
+          {projectError ?? (projectLoading ? "正在读取项目…" : "请选择要显示的项目")}
+        </div>
       ) : (
         <div className="board-pane__body">
           <div className="board-pane__columns">

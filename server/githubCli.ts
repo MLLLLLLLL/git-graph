@@ -46,6 +46,9 @@ export function mapGhError(stderr: string, code?: string): GitHubError {
   if (lower.includes("validation failed") || lower.includes("http 422")) {
     return new GitHubError("GitHub 拒绝了这次修改（可能是目标标签不存在），请检查仓库标签", 422);
   }
+  if (lower.includes("read:project") || lower.includes("'project'")) {
+    return new GitHubError("需要 read:project 权限，请先执行 gh auth refresh -s project", 403);
+  }
   if (lower.includes("required scopes") || lower.includes("insufficient_scopes")) {
     return new GitHubError("token 权限不足，请检查 gh 的 scopes", 403);
   }
@@ -128,4 +131,41 @@ export async function runGhApi<T>(env: Environment, args: string[]): Promise<T> 
 
 export async function runGhText(env: Environment, args: string[]): Promise<string> {
   return run(env, ["api", ...args]);
+}
+
+interface GraphqlResponse<T> {
+  data?: T;
+  errors?: Array<{ message: string; type?: string }>;
+}
+
+/**
+ * 调 `gh api graphql`。变量一律按字符串传，GraphQL 的 ID 与 String 类型都能接受。
+ * GraphQL 的失败放在 200 响应的 errors 里，需要手动转成 GitHubError。
+ */
+export async function runGhGraphql<T>(
+  env: Environment,
+  query: string,
+  variables: Record<string, string | number> = {},
+): Promise<T> {
+  const args = ["api", "graphql", "-f", `query=${query}`];
+  for (const [key, value] of Object.entries(variables)) {
+    args.push("-f", `${key}=${String(value)}`);
+  }
+
+  const stdout = await run(env, args);
+  let parsed: GraphqlResponse<T>;
+  try {
+    parsed = JSON.parse(stdout) as GraphqlResponse<T>;
+  } catch {
+    throw new GitHubError("GitHub 返回了无法解析的响应", 502);
+  }
+
+  if (parsed.errors?.length) {
+    const message = parsed.errors.map((error) => error.message).join("；");
+    throw mapGhError(message);
+  }
+  if (!parsed.data) {
+    throw new GitHubError("GitHub 返回了空数据", 502);
+  }
+  return parsed.data;
 }

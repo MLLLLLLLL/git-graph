@@ -17,7 +17,7 @@ English version: [README.md](README.md)
 **Issue 看板**
 
 - 通过所选环境的 `gh` CLI 读取任意仓库的 issue
-- 两种分列方式：按 `status:*` 标签，或按 open/closed 状态
+- 三种分列方式：按 `status:*` 标签、按 open/closed 状态，或按 GitHub Projects v2 的单选字段（需要 `read:project` 权限）
 - 在列之间拖拽卡片即可更新 GitHub 上的 issue，界面先乐观更新，失败时只回滚这一张卡
 - 点卡片查看正文与评论，也可以直接发表评论
 - 在看板上管理标签与里程碑：新建、删除，以及开启/关闭里程碑
@@ -122,7 +122,7 @@ docs/           变更日志
 ## 已知限制
 
 - 看板按页读取 issue，暂不支持搜索和筛选
-- 分列方式只有 `status:*` 标签和 open/closed 两种；GitHub Projects v2 自定义列已经设计但尚未实现
+- Projects v2 状态源需要 `read:project` 权限（`gh auth refresh -s project`），没有权限时看板会给出提示而不是列
 - 甘特条是只读的：GitHub 上 issue 的日期不可改，所以不支持拖拽调整排期
 - 提交点来自本地仓库的日志，只有当看板的 issue 与图谱的仓库属于同一项目时才会对上
 - 写操作需要对目标仓库有推送权限；只读仓库会显示接口返回的错误并让卡片回弹

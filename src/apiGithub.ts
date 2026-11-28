@@ -5,6 +5,8 @@ import type {
   GhIssuePage,
   GhLabel,
   GhMilestone,
+  GhProjectBoard,
+  GhProjectSummary,
   GitHubStatus,
   IssuePatch,
 } from "./typesGithub";
@@ -260,4 +262,41 @@ export async function deleteMilestone(
   await requestVoid(`/api/github/milestones/${milestoneNumber}?${params.toString()}`, {
     method: "DELETE",
   });
+}
+
+export async function fetchProjects(repo: string, env: string): Promise<GhProjectSummary[]> {
+  const params = new URLSearchParams({ repo, env });
+  const result = await requestJson<{ projects: GhProjectSummary[] }>(
+    `/api/github/projects?${params.toString()}`,
+  );
+  return result.projects;
+}
+
+export async function fetchProjectBoard(
+  env: string,
+  projectId: string,
+): Promise<GhProjectBoard> {
+  const params = new URLSearchParams({ env });
+  return requestJson<GhProjectBoard>(
+    `/api/github/projects/${encodeURIComponent(projectId)}/board?${params.toString()}`,
+  );
+}
+
+export async function updateProjectStatus(
+  repo: string,
+  env: string,
+  projectId: string,
+  issueNumber: number,
+  fieldId: string,
+  optionId: string,
+): Promise<void> {
+  const params = new URLSearchParams({ repo, env });
+  await requestJson<{ itemId: string }>(
+    `/api/github/projects/${encodeURIComponent(projectId)}/issues/${issueNumber}/status?${params.toString()}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fieldId, optionId }),
+    },
+  );
 }
