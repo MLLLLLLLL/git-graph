@@ -20,6 +20,7 @@ A local web tool for reading a Git repository at a glance: commit history drawn 
 - Two board sources: `status:*` labels, or open/closed state
 - Drag a card between columns to update the issue on GitHub. Updates apply optimistically and roll back per card if the request fails
 - Click a card to read its body and comments, and post a comment
+- Manage labels and milestones from the board: create and delete them, and open or close milestones
 - Create issues without leaving the board
 - Load more issues incrementally
 
@@ -122,7 +123,6 @@ docs/            Change log
 
 - The board reads issues page by page; there is no search or filtering yet
 - Board sources are limited to `status:*` labels and open/closed. GitHub Projects v2 columns are designed but not implemented
-- Label and milestone management are designed but not implemented
 - Gantt bars are read-only: issue dates cannot be edited on GitHub, so there is no drag-to-reschedule
 - Commit dots come from the local repository's log, so they only line up when the board's issues and the graph's repository are the same project
 - Write actions require push access to the target repository; read-only repositories show the API's error and roll the card back

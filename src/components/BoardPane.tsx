@@ -6,6 +6,7 @@ import type { GhIssue, IssuePatch } from "../typesGithub";
 import { BoardColumn } from "./BoardColumn";
 import { IssueComposer } from "./IssueComposer";
 import { IssueDetail } from "./IssueDetail";
+import { MetadataManager } from "./MetadataManager";
 
 const SOURCE_OPTIONS: Array<{ id: string; label: string; source: StatusSource }> = [
   { id: "label", label: "按标签", source: { kind: "label", prefix: "status:" } },
@@ -41,6 +42,7 @@ export function BoardPane({
   const [issuesOverride, setIssuesOverride] = useState<GhIssue[] | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedNumber, setSelectedNumber] = useState<number | null>(null);
+  const [metadataOpen, setMetadataOpen] = useState(false);
   const dragRef = useRef<{ number: number; from: string } | null>(null);
   const pendingRef = useRef<Set<number>>(new Set());
 
@@ -168,10 +170,23 @@ export function BoardPane({
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          className="env-picker__manage"
+          onClick={() => setMetadataOpen(true)}
+          disabled={!repo.trim()}
+          title="管理标签与里程碑"
+        >
+          标签/里程碑
+        </button>
         <button type="button" className="icon-button" onClick={() => void reload()} title="刷新">
           刷新
         </button>
       </div>
+
+      {metadataOpen ? (
+        <MetadataManager repo={repo} env={env} onClose={() => setMetadataOpen(false)} />
+      ) : null}
 
       <IssueComposer
         key={`${env}:${repo}`}

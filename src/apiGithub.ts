@@ -3,6 +3,8 @@ import type {
   GhComment,
   GhIssue,
   GhIssuePage,
+  GhLabel,
+  GhMilestone,
   GitHubStatus,
   IssuePatch,
 } from "./typesGithub";
@@ -23,6 +25,18 @@ async function requestJson<T>(input: string, init?: RequestInit): Promise<T> {
     throw new Error(await readError(response));
   }
   return (await response.json()) as T;
+}
+
+async function requestVoid(input: string, init?: RequestInit): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(input, init);
+  } catch {
+    throw new Error("网络请求失败，请检查网络或 API 服务是否在运行");
+  }
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
 }
 
 export async function fetchGitHubStatus(repo: string, env: string): Promise<GitHubStatus> {
@@ -130,4 +144,120 @@ export async function fetchCommitIssueLinks(
     maxCommits: String(maxCommits),
   });
   return requestJson<CommitLinkScanResult>(`/api/github/issue-commits?${params.toString()}`);
+}
+
+export async function fetchLabels(repo: string, env: string): Promise<GhLabel[]> {
+  const params = new URLSearchParams({ repo, env });
+  const result = await requestJson<{ labels: GhLabel[] }>(
+    `/api/github/labels?${params.toString()}`,
+  );
+  return result.labels;
+}
+
+export interface CreateLabelInput {
+  name: string;
+  color: string;
+  description?: string;
+}
+
+export async function createLabel(
+  repo: string,
+  env: string,
+  input: CreateLabelInput,
+): Promise<GhLabel> {
+  const params = new URLSearchParams({ repo, env });
+  return requestJson<GhLabel>(`/api/github/labels?${params.toString()}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export interface UpdateLabelInput {
+  newName?: string;
+  color?: string;
+  description?: string;
+}
+
+export async function updateLabel(
+  repo: string,
+  env: string,
+  name: string,
+  patch: UpdateLabelInput,
+): Promise<GhLabel> {
+  const params = new URLSearchParams({ repo, env });
+  return requestJson<GhLabel>(
+    `/api/github/labels/${encodeURIComponent(name)}?${params.toString()}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    },
+  );
+}
+
+export async function deleteLabel(repo: string, env: string, name: string): Promise<void> {
+  const params = new URLSearchParams({ repo, env });
+  await requestVoid(`/api/github/labels/${encodeURIComponent(name)}?${params.toString()}`, {
+    method: "DELETE",
+  });
+}
+
+export async function fetchMilestones(repo: string, env: string): Promise<GhMilestone[]> {
+  const params = new URLSearchParams({ repo, env });
+  const result = await requestJson<{ milestones: GhMilestone[] }>(
+    `/api/github/milestones?${params.toString()}`,
+  );
+  return result.milestones;
+}
+
+export interface CreateMilestoneInput {
+  title: string;
+  dueOn?: string;
+  description?: string;
+}
+
+export async function createMilestone(
+  repo: string,
+  env: string,
+  input: CreateMilestoneInput,
+): Promise<GhMilestone> {
+  const params = new URLSearchParams({ repo, env });
+  return requestJson<GhMilestone>(`/api/github/milestones?${params.toString()}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export interface UpdateMilestoneInput {
+  title?: string;
+  dueOn?: string;
+  description?: string;
+  state?: "open" | "closed";
+}
+
+export async function updateMilestone(
+  repo: string,
+  env: string,
+  milestoneNumber: number,
+  patch: UpdateMilestoneInput,
+): Promise<GhMilestone> {
+  const params = new URLSearchParams({ repo, env });
+  return requestJson<GhMilestone>(`/api/github/milestones/${milestoneNumber}?${params.toString()}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+}
+
+export async function deleteMilestone(
+  repo: string,
+  env: string,
+  milestoneNumber: number,
+): Promise<void> {
+  const params = new URLSearchParams({ repo, env });
+  await requestVoid(`/api/github/milestones/${milestoneNumber}?${params.toString()}`, {
+    method: "DELETE",
+  });
 }

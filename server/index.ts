@@ -21,6 +21,13 @@ import {
   patchIssue,
 } from "./githubIssues";
 import { scanCommitIssueLinks } from "./commitLinks";
+import { createLabel, deleteLabel, listLabels, updateLabel } from "./githubLabels";
+import {
+  createMilestone,
+  deleteMilestone,
+  listMilestones,
+  updateMilestone,
+} from "./githubMilestones";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 不用 PORT：开发服务器会注入 PORT 来指定前端端口，会与 API 端口冲突。
@@ -312,6 +319,169 @@ app.get("/api/github/issue-commits", async (req, res) => {
     const env = await getEnvironment(resolveEnvParam(req.query.env));
     const maxCommits = Math.min(5000, Math.max(1, parseNumberParam(req.query.maxCommits) ?? 2000));
     res.json(await scanCommitIssueLinks(rawPath, env, maxCommits));
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.get("/api/github/labels", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    res.json({ labels: await listLabels(repo, env) });
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.post("/api/github/labels", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    const body = (req.body ?? {}) as { name?: unknown; color?: unknown; description?: unknown };
+    if (typeof body.name !== "string" || typeof body.color !== "string") {
+      res.status(400).json({ error: "请提供标签名和颜色" });
+      return;
+    }
+    if (body.description !== undefined && typeof body.description !== "string") {
+      res.status(400).json({ error: "描述不合法" });
+      return;
+    }
+    const label = await createLabel(repo, env, {
+      name: body.name,
+      color: body.color,
+      description: typeof body.description === "string" ? body.description : undefined,
+    });
+    res.status(201).json(label);
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.patch("/api/github/labels/:name", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    const body = (req.body ?? {}) as {
+      newName?: unknown;
+      color?: unknown;
+      description?: unknown;
+    };
+    if (
+      (body.newName !== undefined && typeof body.newName !== "string") ||
+      (body.color !== undefined && typeof body.color !== "string") ||
+      (body.description !== undefined && typeof body.description !== "string")
+    ) {
+      res.status(400).json({ error: "请求体不合法" });
+      return;
+    }
+    const label = await updateLabel(repo, env, req.params.name, {
+      newName: typeof body.newName === "string" ? body.newName : undefined,
+      color: typeof body.color === "string" ? body.color : undefined,
+      description: typeof body.description === "string" ? body.description : undefined,
+    });
+    res.json(label);
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.delete("/api/github/labels/:name", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    await deleteLabel(repo, env, req.params.name);
+    res.status(204).end();
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.get("/api/github/milestones", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    res.json({ milestones: await listMilestones(repo, env) });
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.post("/api/github/milestones", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    const body = (req.body ?? {}) as { title?: unknown; dueOn?: unknown; description?: unknown };
+    if (typeof body.title !== "string") {
+      res.status(400).json({ error: "请提供里程碑标题" });
+      return;
+    }
+    if (
+      (body.dueOn !== undefined && typeof body.dueOn !== "string") ||
+      (body.description !== undefined && typeof body.description !== "string")
+    ) {
+      res.status(400).json({ error: "请求体不合法" });
+      return;
+    }
+    const milestone = await createMilestone(repo, env, {
+      title: body.title,
+      dueOn: typeof body.dueOn === "string" ? body.dueOn : undefined,
+      description: typeof body.description === "string" ? body.description : undefined,
+    });
+    res.status(201).json(milestone);
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.patch("/api/github/milestones/:number", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    const milestoneNumber = parseIssueNumber(req.params.number);
+    if (milestoneNumber === null) {
+      res.status(400).json({ error: "里程碑编号不合法" });
+      return;
+    }
+    const body = (req.body ?? {}) as {
+      title?: unknown;
+      dueOn?: unknown;
+      description?: unknown;
+      state?: unknown;
+    };
+    const state = body.state === "open" || body.state === "closed" ? body.state : undefined;
+    if (
+      (body.title !== undefined && typeof body.title !== "string") ||
+      (body.dueOn !== undefined && typeof body.dueOn !== "string") ||
+      (body.description !== undefined && typeof body.description !== "string") ||
+      (body.state !== undefined && state === undefined)
+    ) {
+      res.status(400).json({ error: "请求体不合法" });
+      return;
+    }
+    const milestone = await updateMilestone(repo, env, milestoneNumber, {
+      title: typeof body.title === "string" ? body.title : undefined,
+      dueOn: typeof body.dueOn === "string" ? body.dueOn : undefined,
+      description: typeof body.description === "string" ? body.description : undefined,
+      state,
+    });
+    res.json(milestone);
+  } catch (error) {
+    respondError(res, error);
+  }
+});
+
+app.delete("/api/github/milestones/:number", async (req, res) => {
+  try {
+    const env = await getEnvironment(resolveEnvParam(req.query.env));
+    const repo = resolveRepoParam(req.query.repo);
+    const milestoneNumber = parseIssueNumber(req.params.number);
+    if (milestoneNumber === null) {
+      res.status(400).json({ error: "里程碑编号不合法" });
+      return;
+    }
+    await deleteMilestone(repo, env, milestoneNumber);
+    res.status(204).end();
   } catch (error) {
     respondError(res, error);
   }

@@ -1255,3 +1255,77 @@ body {
     border-left: none;
   }
 }
+
+/* 标签与里程碑管理 */
+
+.metadata-manager {
+  width: 440px;
+}
+
+.metadata__repo {
+  margin-bottom: 8px;
+  color: var(--text-faint);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.metadata__list {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.metadata__label-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.metadata__swatch {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.metadata__badge {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.metadata__due {
+  margin-left: 6px;
+  color: var(--text-faint);
+  font-size: 10.5px;
+}
+
+.metadata__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.metadata__form .app__input {
+  flex: 1 1 140px;
+  height: 28px;
+}
+
+.metadata__color {
+  flex: 0 0 36px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-alt);
+  cursor: pointer;
+}
+
+.metadata__form .app__open {
+  flex: 0 0 auto;
+  height: 28px;
+}

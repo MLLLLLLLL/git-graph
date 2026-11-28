@@ -95,7 +95,7 @@ export function IssueDetail({
       <div className="issue-detail__head">
         <span className="issue-detail__number">#{issueNumber}</span>
         <button type="button" className="icon-button" onClick={onClose} title="关闭详情">
-          关闭
+          ×
         </button>
       </div>
 

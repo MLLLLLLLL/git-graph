@@ -91,7 +91,7 @@ export function EnvironmentManager({
       <div className="env-manager__head">
         <strong>环境</strong>
         <button type="button" className="icon-button" onClick={onClose} title="关闭">
-          关闭
+          ×
         </button>
       </div>
 
