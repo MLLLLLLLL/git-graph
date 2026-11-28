@@ -1,5 +1,7 @@
 # Git Graph
 
+[![CI](https://github.com/MLLLLLLLL/git-graph/actions/workflows/ci.yml/badge.svg)](https://github.com/MLLLLLLLL/git-graph/actions/workflows/ci.yml)
+
 A local web tool for reading a Git repository at a glance: commit history drawn as a branch graph, plus a kanban board for the repository's GitHub issues.
 
 中文说明见 [README-zh.md](README-zh.md).

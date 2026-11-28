@@ -1,5 +1,7 @@
 # Git 图谱
 
+[![CI](https://github.com/MLLLLLLLL/git-graph/actions/workflows/ci.yml/badge.svg)](https://github.com/MLLLLLLLL/git-graph/actions/workflows/ci.yml)
+
 一个在本机运行的 Git 仓库阅读工具：把提交历史画成分支图谱，并把仓库的 GitHub issue 放进一块看板。
 
 English version: [README.md](README.md)
