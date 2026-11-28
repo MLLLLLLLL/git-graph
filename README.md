@@ -73,6 +73,7 @@ Then open http://127.0.0.1:3001 — Express serves both the API and the built fr
 | `npm run build` | Type-check, then build the frontend into `dist/` |
 | `npm start` | Serve the API plus the built frontend from port 3001 |
 | `npm test` | Run the vitest suite |
+| `npm run lint` | Run Biome lint checks |
 
 ## Configuration
 

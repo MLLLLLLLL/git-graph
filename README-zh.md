@@ -73,6 +73,7 @@ npm start
 | `npm run build` | 类型检查后把前端构建到 `dist/` |
 | `npm start` | 用 3001 端口同时提供接口与构建产物 |
 | `npm test` | 运行 vitest 测试 |
+| `npm run lint` | 运行 Biome 检查 |
 
 ## 配置
 

@@ -157,6 +157,7 @@ export function BoardPane({
 
   const currentIssues = issuesOverride ?? issues;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 依赖 issues 是为了在服务端列表变化时清空本地乐观结果，effect 本身不读取它。
   useEffect(() => {
     // 服务端列表变化（刷新 / 切仓库）时丢弃本地乐观结果，以服务端为准。
     setIssuesOverride(null);

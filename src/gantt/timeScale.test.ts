@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildTimeScale } from "./timeScale";
 
-const DAY = 86_400_000;
-
 function localDay(year: number, month: number, day: number): number {
   return new Date(year, month - 1, day).getTime();
 }

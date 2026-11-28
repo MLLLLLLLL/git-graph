@@ -13,12 +13,21 @@ export function IssueCard({
   onSelect: (issueNumber: number) => void;
 }) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: 卡片内部是多段块级布局，换成 button 会限制可嵌套元素，这里用 role 加键盘处理替代。
     <div
       className="issue-card"
       draggable
+      role="button"
+      tabIndex={0}
       onDragStart={(event) => onDragStart(event, issue)}
       onDragEnd={onDragEnd}
       onClick={() => onSelect(issue.number)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect(issue.number);
+        }
+      }}
       title={issue.title}
     >
       <div className="issue-card__title">{issue.title}</div>

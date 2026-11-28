@@ -25,6 +25,7 @@ export function BoardColumn({
   onSelectIssue: (issueNumber: number) => void;
 }) {
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: 这是拖拽落区，交互方式是拖放而不是点击。
     <div
       className={`board-column${isDropTarget ? " board-column--over" : ""}`}
       onDragOver={(event) => onDragOver(event, column.id)}

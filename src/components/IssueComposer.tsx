@@ -66,7 +66,6 @@ export function IssueComposer({
         onChange={(event) => setTitle(event.target.value)}
         placeholder="issue 标题"
         maxLength={256}
-        autoFocus
       />
       <textarea
         className="issue-composer__body"
