@@ -7,7 +7,8 @@ import {
   updateProjectStatus,
 } from "../apiGithub";
 import { createStatusStrategy, type StatusSource } from "../board/statusStrategy";
-import type { GhIssue, GhProjectBoard, GhProjectSummary, IssuePatch } from "../typesGithub";
+import { applyPatchLocally } from "../board/optimistic";
+import type { GhIssue, GhProjectBoard, GhProjectSummary } from "../typesGithub";
 import { BoardColumn } from "./BoardColumn";
 import { IssueComposer } from "./IssueComposer";
 import { IssueDetail } from "./IssueDetail";
@@ -423,23 +424,3 @@ export function BoardPane({
   );
 }
 
-function applyPatchLocally(issues: GhIssue[], issueNumber: number, patch: IssuePatch): GhIssue[] {
-  return issues.map((issue) => {
-    if (issue.number !== issueNumber) {
-      return issue;
-    }
-    // 合并后的标签与状态已经能让 strategy.columnOf 归到目标列，不需要额外分支。
-    const labels = issue.labels
-      .filter((label) => !(patch.removeLabels ?? []).includes(label.name))
-      .concat(
-        (patch.addLabels ?? []).map((name) => ({ name, color: "888888", description: null })),
-      );
-    const state = patch.state ?? issue.state;
-    return {
-      ...issue,
-      labels,
-      state,
-      closedAt: state === "closed" ? (issue.closedAt ?? new Date().toISOString()) : null,
-    };
-  });
-}

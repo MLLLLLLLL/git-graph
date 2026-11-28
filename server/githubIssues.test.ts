@@ -9,11 +9,18 @@ vi.mock("./githubCli", () => ({
   },
 }));
 
-import { runGhApi } from "./githubCli";
+vi.mock("./executor", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./executor")>();
+  return { ...actual, execInEnvironment: vi.fn() };
+});
+
+import { GitHubError, runGhApi } from "./githubCli";
+import { execInEnvironment } from "./executor";
 import type { Environment } from "./executor";
-import { createIssue, listIssues, normalizeIssue, patchIssue } from "./githubIssues";
+import { createIssue, getStatus, listIssues, normalizeIssue, patchIssue } from "./githubIssues";
 
 const mockRunGhApi = vi.mocked(runGhApi);
+const mockExecInEnvironment = vi.mocked(execInEnvironment);
 const TEST_ENV: Environment = { id: "local", kind: "local", label: "本机" };
 
 const rawIssue = {
@@ -293,3 +300,51 @@ describe("patchIssue", () => {
   });
 });
 
+
+describe("getStatus", () => {
+  beforeEach(() => {
+    mockRunGhApi.mockReset();
+    mockExecInEnvironment.mockReset();
+  });
+
+  it("登录成功时返回账号与 scopes", async () => {
+    mockRunGhApi.mockResolvedValueOnce({ login: "alice" });
+    mockExecInEnvironment.mockResolvedValueOnce({
+      stdout: "Token scopes: 'repo', 'read:org'",
+      stderr: "",
+    });
+
+    const status = await getStatus("o/r", TEST_ENV);
+
+    expect(status).toEqual({
+      authenticated: true,
+      login: "alice",
+      scopes: ["repo", "read:org"],
+      repo: "o/r",
+    });
+  });
+
+  it("401 时返回未认证而不是抛错", async () => {
+    mockRunGhApi.mockRejectedValueOnce(new GitHubError("未登录", 401));
+
+    const status = await getStatus("o/r", TEST_ENV);
+
+    expect(status).toEqual({ authenticated: false, login: null, scopes: [], repo: "o/r" });
+  });
+
+  it("其它错误继续抛出，避免把配额或网络问题误报成未登录", async () => {
+    mockRunGhApi.mockRejectedValueOnce(new GitHubError("配额用尽", 429));
+
+    await expect(getStatus("o/r", TEST_ENV)).rejects.toMatchObject({ statusCode: 429 });
+  });
+
+  it("scopes 读不到时回退成空数组", async () => {
+    mockRunGhApi.mockResolvedValueOnce({ login: "alice" });
+    mockExecInEnvironment.mockRejectedValueOnce(new Error("gh auth status 失败"));
+
+    const status = await getStatus("o/r", TEST_ENV);
+
+    expect(status.authenticated).toBe(true);
+    expect(status.scopes).toEqual([]);
+  });
+});
