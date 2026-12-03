@@ -13,6 +13,7 @@ import { BoardColumn } from "./BoardColumn";
 import { IssueComposer } from "./IssueComposer";
 import { IssueDetail } from "./IssueDetail";
 import { MetadataManager } from "./MetadataManager";
+import { RefreshButton } from "./RefreshButton";
 
 const SOURCE_OPTIONS: Array<{ id: string; label: string }> = [
   { id: "label", label: "按标签" },
@@ -48,10 +49,16 @@ export function BoardPane({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [issuesOverride, setIssuesOverride] = useState<GhIssue[] | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{
+    message: string;
+    undo?: { issueNumber: number; from: string; to: string; sourceId: string };
+  } | null>(null);
+  const [pendingNumbers, setPendingNumbers] = useState<ReadonlySet<number>>(new Set());
   const [selectedNumber, setSelectedNumber] = useState<number | null>(null);
   const [metadataOpen, setMetadataOpen] = useState(false);
   const dragRef = useRef<{ number: number; from: string } | null>(null);
   const pendingRef = useRef<Set<number>>(new Set());
+  const actionGenerationRef = useRef(0);
 
   const [projects, setProjects] = useState<GhProjectSummary[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
@@ -106,7 +113,11 @@ export function BoardPane({
         if (cancelled) return;
         setProjects(list);
         setSelectedProjectId((current) =>
-          list.some((project) => project.id === current) ? current : "",
+          list.some((project) => project.id === current)
+            ? current
+            : list.length === 1
+              ? list[0]!.id
+              : "",
         );
       })
       .catch((caught: unknown) => {
@@ -158,6 +169,23 @@ export function BoardPane({
 
   const currentIssues = issuesOverride ?? issues;
 
+  function markPending(issueNumber: number, pending: boolean) {
+    if (pending) {
+      pendingRef.current.add(issueNumber);
+    } else {
+      pendingRef.current.delete(issueNumber);
+    }
+    setPendingNumbers((current) => {
+      const next = new Set(current);
+      if (pending) {
+        next.add(issueNumber);
+      } else {
+        next.delete(issueNumber);
+      }
+      return next;
+    });
+  }
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: 依赖 issues 是为了在服务端列表变化时清空本地乐观结果，effect 本身不读取它。
   useEffect(() => {
     // 服务端列表变化（刷新 / 切仓库）时丢弃本地乐观结果，以服务端为准。
@@ -194,6 +222,17 @@ export function BoardPane({
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>, columnId: string) {
+    const dragging = dragRef.current;
+    if (
+      !dragging ||
+      dragging.from === columnId ||
+      pendingRef.current.has(dragging.number) ||
+      (strategy?.kind === "project" && columnId === "none")
+    ) {
+      event.dataTransfer.dropEffect = "none";
+      setDropTarget(null);
+      return;
+    }
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     setDropTarget(columnId);
@@ -214,6 +253,7 @@ export function BoardPane({
     if (!strategy) {
       return;
     }
+    const actionGeneration = ++actionGenerationRef.current;
 
     if (strategy.kind === "project") {
       if (!projectBoard || columnId === "none") {
@@ -224,8 +264,9 @@ export function BoardPane({
         projectOverride.get(dragging.number) ??
         projectBoard.items[dragging.number]?.optionId ??
         null;
-      pendingRef.current.add(dragging.number);
+      markPending(dragging.number, true);
       setActionError(null);
+      setActionNotice(null);
       setProjectOverride((current) => new Map(current).set(dragging.number, columnId));
 
       try {
@@ -237,6 +278,20 @@ export function BoardPane({
           projectBoard.fieldId,
           columnId,
         );
+        if (actionGeneration === actionGenerationRef.current) {
+          setActionNotice({
+            message: `已将 #${dragging.number} 移到「${strategy.columns.find((column) => column.id === columnId)?.title ?? columnId}」`,
+            undo:
+              dragging.from === "none"
+                ? undefined
+                : {
+                    issueNumber: dragging.number,
+                    from: dragging.from,
+                    to: columnId,
+                    sourceId,
+                  },
+          });
+        }
       } catch (error) {
         setProjectOverride((current) => {
           const next = new Map(current);
@@ -247,9 +302,11 @@ export function BoardPane({
           }
           return next;
         });
-        setActionError(error instanceof Error ? error.message : String(error));
+        if (actionGeneration === actionGenerationRef.current) {
+          setActionError(error instanceof Error ? error.message : String(error));
+        }
       } finally {
-        pendingRef.current.delete(dragging.number);
+        markPending(dragging.number, false);
       }
       return;
     }
@@ -264,8 +321,9 @@ export function BoardPane({
     const patch = strategy.patchFor(target, columnId);
     const optimistic = applyPatchLocally(snapshot, dragging.number, patch);
     setIssuesOverride(optimistic);
-    pendingRef.current.add(dragging.number);
+    markPending(dragging.number, true);
     setActionError(null);
+    setActionNotice(null);
 
     try {
       const updated = await patchIssue(repo, env, dragging.number, patch);
@@ -276,6 +334,17 @@ export function BoardPane({
           ? current.map((issue) => (issue.number === updated.number ? updated : issue))
           : current,
       );
+      if (actionGeneration === actionGenerationRef.current) {
+        setActionNotice({
+          message: `已将 #${dragging.number} 移到「${strategy.columns.find((column) => column.id === columnId)?.title ?? columnId}」`,
+          undo: {
+            issueNumber: dragging.number,
+            from: dragging.from,
+            to: columnId,
+            sourceId,
+          },
+        });
+      }
     } catch (error) {
       // 只回滚这一张卡，避免把其它卡片的乐观结果一起覆盖回旧值；
       // override 已被清空（切仓库 / 刷新）时保持为 null，绝不能回退到旧仓库的 snapshot。
@@ -284,9 +353,87 @@ export function BoardPane({
           ? current.map((issue) => (issue.number === dragging.number ? original : issue))
           : null,
       );
-      setActionError(error instanceof Error ? error.message : String(error));
+      if (actionGeneration === actionGenerationRef.current) {
+        setActionError(error instanceof Error ? error.message : String(error));
+      }
     } finally {
-      pendingRef.current.delete(dragging.number);
+      markPending(dragging.number, false);
+    }
+  }
+
+  async function handleUndo() {
+    const undo = actionNotice?.undo;
+    if (
+      !undo ||
+      undo.sourceId !== sourceId ||
+      !strategy ||
+      pendingRef.current.has(undo.issueNumber)
+    ) {
+      return;
+    }
+
+    const actionGeneration = ++actionGenerationRef.current;
+    setActionNotice(null);
+    setActionError(null);
+    markPending(undo.issueNumber, true);
+
+    if (strategy.kind === "project") {
+      if (!projectBoard || undo.from === "none") {
+        markPending(undo.issueNumber, false);
+        return;
+      }
+      setProjectOverride((current) => new Map(current).set(undo.issueNumber, undo.from));
+      try {
+        await updateProjectStatus(
+          repo,
+          env,
+          projectBoard.projectId,
+          undo.issueNumber,
+          projectBoard.fieldId,
+          undo.from,
+        );
+        if (actionGeneration === actionGenerationRef.current) {
+          setActionNotice({ message: `已撤销 #${undo.issueNumber} 的移动` });
+        }
+      } catch (error) {
+        setProjectOverride((current) => new Map(current).set(undo.issueNumber, undo.to));
+        if (actionGeneration === actionGenerationRef.current) {
+          setActionError(`撤销失败：${error instanceof Error ? error.message : String(error)}`);
+        }
+      } finally {
+        markPending(undo.issueNumber, false);
+      }
+      return;
+    }
+
+    const target = currentIssues.find((issue) => issue.number === undo.issueNumber);
+    if (!target) {
+      markPending(undo.issueNumber, false);
+      return;
+    }
+    const patch = strategy.patchFor(target, undo.from);
+    setIssuesOverride(applyPatchLocally(currentIssues, undo.issueNumber, patch));
+    try {
+      const updated = await patchIssue(repo, env, undo.issueNumber, patch);
+      setIssuesOverride((current) =>
+        current
+          ? current.map((issue) => (issue.number === updated.number ? updated : issue))
+          : current,
+      );
+      if (actionGeneration === actionGenerationRef.current) {
+        setActionNotice({ message: `已撤销 #${undo.issueNumber} 的移动` });
+      }
+    } catch (error) {
+      setIssuesOverride((current) =>
+        current
+          ? current.map((issue) => (issue.number === undo.issueNumber ? target : issue))
+          : current,
+      );
+      if (actionGeneration === actionGenerationRef.current) {
+        setActionError(`撤销失败：${error instanceof Error ? error.message : String(error)}`);
+      }
+    } finally {
+      markPending(undo.issueNumber, false);
     }
   }
 
@@ -305,24 +452,31 @@ export function BoardPane({
             value={repoInput}
             onChange={(event) => setRepoInput(event.target.value)}
             placeholder="owner/repo，例如 zai-org/ZCode"
+            aria-label="GitHub 仓库"
             spellCheck={false}
           />
-          <button type="submit" className="app__open">
-            加载
+          <button type="submit" className="app__open" disabled={loading}>
+            {loading && issues.length === 0 ? "加载中…" : "加载"}
           </button>
         </form>
-        <div className="board-pane__source">
+        <fieldset className="board-pane__source" aria-label="看板分列方式">
           {SOURCE_OPTIONS.map((option) => (
             <button
               key={option.id}
               type="button"
+              aria-pressed={sourceId === option.id}
               className={`view-switcher__tab${sourceId === option.id ? " view-switcher__tab--active" : ""}`}
-              onClick={() => setSourceId(option.id)}
+              onClick={() => {
+                actionGenerationRef.current += 1;
+                setActionError(null);
+                setActionNotice(null);
+                setSourceId(option.id);
+              }}
             >
               {option.label}
             </button>
           ))}
-        </div>
+        </fieldset>
         {sourceId === "project" ? (
           <select
             className="env-picker__select"
@@ -350,34 +504,72 @@ export function BoardPane({
         >
           标签/里程碑
         </button>
-        <button type="button" className="icon-button" onClick={() => void reload()} title="刷新">
-          刷新
-        </button>
+        <RefreshButton
+          refreshing={loading && issues.length > 0}
+          disabled={!repo.trim() || loadingMore || (loading && issues.length === 0)}
+          onClick={() => void reload()}
+        />
       </div>
 
       {metadataOpen ? (
         <MetadataManager repo={repo} env={env} onClose={() => setMetadataOpen(false)} />
       ) : null}
 
-      <IssueComposer
-        key={`${env}:${repo}`}
-        repo={repo}
-        env={env}
-        onCreated={() => {
-          // 新建后丢弃本地拖拽结果，重新从服务端拉一遍列表（新 issue 默认在最前）。
-          setIssuesOverride(null);
-          void reload();
-        }}
-      />
+      {repo.trim() ? (
+        <IssueComposer
+          key={`${env}:${repo}`}
+          repo={repo}
+          env={env}
+          onCreated={(issue) => {
+            actionGenerationRef.current += 1;
+            setIssuesOverride(null);
+            setActionError(null);
+            setActionNotice({ message: `已创建 issue #${issue.number}` });
+            void reload();
+          }}
+        />
+      ) : null}
 
-      {actionError ? <div className="board-pane__action-error">{actionError}</div> : null}
+      {actionNotice ? (
+        <div className="board-pane__action-notice" role="status">
+          <span>{actionNotice.message}</span>
+          {actionNotice.undo ? (
+            <button type="button" onClick={() => void handleUndo()}>
+              撤销
+            </button>
+          ) : null}
+          <button type="button" aria-label="关闭提示" onClick={() => setActionNotice(null)}>
+            ×
+          </button>
+        </div>
+      ) : null}
+      {actionError ? (
+        <div className="board-pane__action-error" role="alert">
+          {actionError}
+        </div>
+      ) : null}
+      {error && currentIssues.length > 0 ? (
+        <div className="board-pane__action-error" role="alert">
+          <span>{error}，已保留当前内容。</span>
+          <button type="button" onClick={() => void (hasMore ? loadMore() : reload())}>
+            重试
+          </button>
+        </div>
+      ) : null}
 
       {!repo.trim() ? (
         <div className="board-pane__message">输入 owner/repo 后加载 issue</div>
-      ) : error ? (
-        <div className="board-pane__message">{error}</div>
-      ) : loading ? (
-        <div className="board-pane__message">正在读取 issue…</div>
+      ) : error && currentIssues.length === 0 ? (
+        <div className="board-pane__message board-pane__message--error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="app__open" onClick={() => void reload()}>
+            重试
+          </button>
+        </div>
+      ) : loading && currentIssues.length === 0 ? (
+        <div className="board-pane__message" role="status">
+          正在读取 issue…
+        </div>
       ) : issues.length === 0 ? (
         <div className="board-pane__message">这个仓库还没有 issue</div>
       ) : !strategy ? (
@@ -393,6 +585,7 @@ export function BoardPane({
                 column={column}
                 issues={grouped.get(column.id) ?? []}
                 isDropTarget={dropTarget === column.id}
+                pendingNumbers={pendingNumbers}
                 onDragOver={handleDragOver}
                 onDragLeave={() => setDropTarget(null)}
                 onDrop={(event, id) => void handleDrop(event, id)}

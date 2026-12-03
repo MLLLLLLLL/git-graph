@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createIssue } from "../apiGithub";
 import type { GhIssue } from "../typesGithub";
 
@@ -16,6 +16,11 @@ export function IssueComposer({
   const [body, setBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) titleRef.current?.focus();
+  }, [open]);
 
   const canCreate = repo.trim() !== "";
 
@@ -39,6 +44,12 @@ export function IssueComposer({
   return (
     <form
       className="issue-composer"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !submitting) {
+          setError(null);
+          setOpen(false);
+        }
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         if (!canCreate || !title.trim() || submitting) {
@@ -65,14 +76,19 @@ export function IssueComposer({
         value={title}
         onChange={(event) => setTitle(event.target.value)}
         placeholder="issue 标题"
+        aria-label="issue 标题"
         maxLength={256}
+        ref={titleRef}
+        disabled={submitting}
       />
       <textarea
         className="issue-composer__body"
         value={body}
         onChange={(event) => setBody(event.target.value)}
         placeholder="描述（可选）"
+        aria-label="issue 描述"
         rows={3}
+        disabled={submitting}
       />
       <div className="issue-composer__actions">
         <button
@@ -97,7 +113,9 @@ export function IssueComposer({
       {!canCreate ? (
         <div className="issue-composer__error">请先加载仓库</div>
       ) : error ? (
-        <div className="issue-composer__error">{error}</div>
+        <div className="issue-composer__error" role="alert">
+          {error}
+        </div>
       ) : null}
     </form>
   );

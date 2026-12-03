@@ -20,10 +20,14 @@ const THEME_STORAGE_KEY = "git-graph-theme";
 
 function readStoredTheme(): Theme {
   try {
-    return localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === "light" || stored === "dark") {
+      return stored;
+    }
   } catch {
-    return "dark";
+    // 无法读取存储时仍可使用系统偏好。
   }
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
 }
 
 const FALLBACK_ENVIRONMENTS: Environment[] = [{ id: "local", kind: "local", label: "本机" }];
@@ -58,6 +62,17 @@ export function App() {
   const activePathRef = useRef("");
   const activeEnvRef = useRef("local");
   const loadingMoreRef = useRef(false);
+  const githubRepoRef = useRef("");
+  const inferredGithubRepoRef = useRef("");
+
+  const applyInferredRepo = useCallback((inferred: string) => {
+    const current = githubRepoRef.current;
+    if (!current || current === inferredGithubRepoRef.current) {
+      githubRepoRef.current = inferred;
+      setGithubRepo(inferred);
+    }
+    inferredGithubRepoRef.current = inferred;
+  }, []);
 
   const loadEnvironments = useCallback(async () => {
     try {
@@ -65,31 +80,33 @@ export function App() {
       setEnvironments(result.environments.length > 0 ? result.environments : FALLBACK_ENVIRONMENTS);
       setWslSupported(result.wslSupported);
       setWslAvailable(result.wslAvailable);
-      setEnvId((current) =>
-        result.environments.some((env) => env.id === current) ? current : "local",
-      );
     } catch {
       // 环境列表拿不到时退回只用本机，不影响原有的图谱功能。
       setEnvironments(FALLBACK_ENVIRONMENTS);
     }
   }, []);
 
-  const loadCommitLinks = useCallback(async (repoPath: string, env: string) => {
-    if (!repoPath) {
-      setCommitLinks([]);
-      setLinksTruncated(false);
-      return;
-    }
-    try {
-      const result = await fetchCommitIssueLinks(repoPath, env);
-      setCommitLinks(result.links);
-      setLinksTruncated(result.truncated);
-    } catch {
-      // 提交关联是增强信息，抓不到就留空，不影响甘特主体。
-      setCommitLinks([]);
-      setLinksTruncated(false);
-    }
-  }, []);
+  const loadCommitLinks = useCallback(
+    async (repoPath: string, env: string, generation: number) => {
+      if (!repoPath) {
+        setCommitLinks([]);
+        setLinksTruncated(false);
+        return;
+      }
+      try {
+        const result = await fetchCommitIssueLinks(repoPath, env);
+        if (generation !== generationRef.current) return;
+        setCommitLinks(result.links);
+        setLinksTruncated(result.truncated);
+      } catch {
+        if (generation !== generationRef.current) return;
+        // 提交关联是增强信息，抓不到就留空，不影响甘特主体。
+        setCommitLinks([]);
+        setLinksTruncated(false);
+      }
+    },
+    [],
+  );
 
   const loadInitial = useCallback(async (repoPath: string, env: string) => {
     const generation = ++generationRef.current;
@@ -102,6 +119,9 @@ export function App() {
     setErrorMessage(null);
     setCommits([]);
     setHasMore(false);
+    setRepoRoot(undefined);
+    setCommitLinks([]);
+    setLinksTruncated(false);
     setSelectedCommitHash(null);
 
     try {
@@ -112,20 +132,18 @@ export function App() {
       setRepoRoot(result.repoRoot);
       setSelectedCommitHash(result.commits[0]?.hash ?? null);
 
-      // 顺带推断看板要用的 owner/repo：只在看板还没设过仓库时才填，不覆盖用户手动输入。
-      if (repoPath) {
-        void fetchRepoInfo(repoPath, env)
-          .then((info) => {
-            if (generation !== generationRef.current) return;
-            if (info.githubOwner && info.githubRepo) {
-              setGithubRepo((current) => current || `${info.githubOwner}/${info.githubRepo}`);
-            }
-          })
-          .catch(() => {
-            // 推断失败就让用户在看板里自己填。
-          });
-      }
-      void loadCommitLinks(repoPath, env);
+      void fetchRepoInfo(result.repoRoot, env)
+        .then((info) => {
+          if (generation !== generationRef.current) return;
+          applyInferredRepo(
+            info.githubOwner && info.githubRepo ? `${info.githubOwner}/${info.githubRepo}` : "",
+          );
+        })
+        .catch(() => {
+          if (generation !== generationRef.current) return;
+          applyInferredRepo("");
+        });
+      void loadCommitLinks(result.repoRoot, env, generation);
     } catch (error: unknown) {
       if (generation !== generationRef.current) return;
       setErrorMessage(error instanceof Error ? error.message : String(error));
@@ -134,7 +152,7 @@ export function App() {
         setLoading(false);
       }
     }
-  }, [loadCommitLinks]);
+  }, [applyInferredRepo, loadCommitLinks]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -171,7 +189,12 @@ export function App() {
       setCommits(result.commits);
       setHasMore(result.hasMore);
       setRepoRoot(result.repoRoot);
-      setSelectedCommitHash(result.commits[0]?.hash ?? null);
+      setSelectedCommitHash((current) =>
+        current && result.commits.some((commit) => commit.hash === current)
+          ? current
+          : (result.commits[0]?.hash ?? null),
+      );
+      void loadCommitLinks(result.repoRoot, activeEnvRef.current, generation);
     } catch (error: unknown) {
       if (generation !== generationRef.current) return;
       setErrorMessage(error instanceof Error ? error.message : String(error));
@@ -180,7 +203,7 @@ export function App() {
         setRefreshing(false);
       }
     }
-  }, [loading, loadingMore, refreshing]);
+  }, [loadCommitLinks, loading, loadingMore, refreshing]);
 
   const loadMore = useCallback(async () => {
     if (loading || loadingMore || refreshing || loadingMoreRef.current || !hasMore) return;
@@ -222,13 +245,21 @@ export function App() {
   const handleEnvChange = useCallback(
     (next: string) => {
       setEnvId(next);
-      // 已经读过仓库的话，换环境后用同一个路径重新读一遍。
-      if (activePathRef.current) {
-        void loadInitial(activePathRef.current, next);
-      }
+      void loadInitial(activePathRef.current, next);
     },
     [loadInitial],
   );
+
+  const handleRepoChange = useCallback((next: string) => {
+    githubRepoRef.current = next;
+    setGithubRepo(next);
+  }, []);
+
+  useEffect(() => {
+    if (environments.some((environment) => environment.id === envId)) return;
+    setEnvId("local");
+    void loadInitial(activePathRef.current, "local");
+  }, [environments, envId, loadInitial]);
 
   const activeEnvironment = environments.find((env) => env.id === envId);
   const isRemote = activeEnvironment ? activeEnvironment.kind !== "local" : false;
@@ -252,10 +283,11 @@ export function App() {
             placeholder={
               isRemote ? "目标机器上的仓库绝对路径，例如 /home/you/project" : "输入仓库路径，留空使用服务端当前目录"
             }
+            aria-label="仓库路径"
             spellCheck={false}
           />
           <button type="submit" className="app__open" disabled={loading}>
-            打开
+            {loading ? "打开中…" : "打开"}
           </button>
         </form>
         <button
@@ -284,15 +316,38 @@ export function App() {
       ) : null}
 
       <main className="app__main">
-        <div className="view-panel" style={{ display: view === "graph" ? "flex" : "none" }}>
+        <div
+          className="view-panel"
+          id="view-panel-graph"
+          role="tabpanel"
+          aria-labelledby="view-tab-graph"
+          hidden={view !== "graph"}
+        >
           {errorMessage ? (
-            <div className="app__error">
-              <strong>读取失败</strong>
+            <div
+              className={`app__error${commits.length > 0 ? " app__error--inline" : ""}`}
+              role="alert"
+            >
+              <strong>{commits.length > 0 ? "刷新失败，已保留当前提交" : "读取失败"}</strong>
               <p>{errorMessage}</p>
+              <button
+                type="button"
+                className="app__open"
+                onClick={
+                  commits.length > 0
+                    ? () => void refresh()
+                    : () => void loadInitial(activePathRef.current, activeEnvRef.current)
+                }
+              >
+                重试
+              </button>
             </div>
-          ) : loading ? (
-            <div className="app__loading">正在读取 Git 历史…</div>
-          ) : (
+          ) : null}
+          {loading ? (
+            <div className="app__loading" role="status">
+              正在读取 Git 历史…
+            </div>
+          ) : commits.length === 0 && errorMessage ? null : (
             <GitGraphPane
               commits={commits}
               repoRoot={repoRoot}
@@ -306,7 +361,13 @@ export function App() {
             />
           )}
         </div>
-        <div className="view-panel" style={{ display: view === "board" ? "flex" : "none" }}>
+        <div
+          className="view-panel"
+          id="view-panel-board"
+          role="tabpanel"
+          aria-labelledby="view-tab-board"
+          hidden={view !== "board"}
+        >
           <BoardPane
             key={`${envId}:${githubRepo}`}
             repo={githubRepo}
@@ -318,10 +379,16 @@ export function App() {
             error={issuesState.error}
             reload={issuesState.reload}
             loadMore={issuesState.loadMore}
-            onRepoChange={setGithubRepo}
+            onRepoChange={handleRepoChange}
           />
         </div>
-        <div className="view-panel" style={{ display: view === "gantt" ? "flex" : "none" }}>
+        <div
+          className="view-panel"
+          id="view-panel-gantt"
+          role="tabpanel"
+          aria-labelledby="view-tab-gantt"
+          hidden={view !== "gantt"}
+        >
           <GanttPane
             repo={githubRepo}
             issues={issuesState.issues}

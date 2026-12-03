@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GhIssue } from "../typesGithub";
 import { applyPatchLocally } from "./optimistic";
+import { createStatusStrategy } from "./statusStrategy";
 
 function makeIssue(overrides: Partial<GhIssue>): GhIssue {
   return {
@@ -84,5 +85,31 @@ describe("applyPatchLocally", () => {
 
     expect(result).toHaveLength(1);
     expect(result[0]).toBe(issue);
+  });
+
+  it("标签列移动与撤销使用同一策略，撤销后恢复原状态", () => {
+    const strategy = createStatusStrategy({ kind: "label", prefix: "status:" });
+    const original = makeIssue({ labels: [statusTodo, bug] });
+    const moved = applyPatchLocally([original], 1, strategy.patchFor(original, "status:done"));
+    const target = moved[0]!;
+    const restored = applyPatchLocally(moved, 1, strategy.patchFor(target, "status:todo"));
+
+    expect(strategy.columnOf(target)).toBe("status:done");
+    expect(strategy.columnOf(restored[0]!)).toBe("status:todo");
+    expect(restored[0]!.labels.map((label) => label.name).sort()).toEqual(
+      original.labels.map((label) => label.name).sort(),
+    );
+  });
+
+  it("开关状态撤销后恢复 open 并清除临时关闭时间", () => {
+    const strategy = createStatusStrategy({ kind: "state" });
+    const original = makeIssue({ number: 1 });
+    const moved = applyPatchLocally([original], 1, strategy.patchFor(original, "closed"));
+    const target = moved[0]!;
+    const restored = applyPatchLocally(moved, 1, strategy.patchFor(target, "open"));
+
+    expect(target.state).toBe("closed");
+    expect(restored[0]!.state).toBe(original.state);
+    expect(restored[0]!.closedAt).toBe(original.closedAt);
   });
 });

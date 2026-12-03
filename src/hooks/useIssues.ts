@@ -24,11 +24,15 @@ export function useIssues(repo: string, env: string): UseIssuesResult {
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const generationRef = useRef(0);
+  const loadedKeyRef = useRef("");
 
   const load = useCallback(async () => {
     const generation = ++generationRef.current;
+    const key = `${env}\0${repo}`;
+    const replacing = loadedKeyRef.current !== key;
 
     if (!repo.trim()) {
+      loadedKeyRef.current = key;
       setIssues([]);
       setStatus(null);
       setError(null);
@@ -40,6 +44,12 @@ export function useIssues(repo: string, env: string): UseIssuesResult {
 
     setLoading(true);
     setError(null);
+    if (replacing) {
+      setIssues([]);
+      setStatus(null);
+      setHasMore(false);
+      setNextPage(null);
+    }
 
     try {
       const [issuesResult, statusResult] = await Promise.allSettled([
@@ -52,6 +62,7 @@ export function useIssues(repo: string, env: string): UseIssuesResult {
       if (issuesResult.status === "rejected") {
         throw issuesResult.reason;
       }
+      loadedKeyRef.current = key;
       setStatus(statusResult.status === "fulfilled" ? statusResult.value : null);
       setIssues(issuesResult.value.issues);
       setHasMore(issuesResult.value.hasMore);
@@ -63,10 +74,12 @@ export function useIssues(repo: string, env: string): UseIssuesResult {
       if (generation !== generationRef.current) {
         return;
       }
-      setIssues([]);
-      setStatus(null);
-      setHasMore(false);
-      setNextPage(null);
+      if (replacing) {
+        setIssues([]);
+        setStatus(null);
+        setHasMore(false);
+        setNextPage(null);
+      }
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       if (generation === generationRef.current) {

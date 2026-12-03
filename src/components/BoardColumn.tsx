@@ -7,6 +7,7 @@ export function BoardColumn({
   column,
   issues,
   isDropTarget,
+  pendingNumbers,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -17,6 +18,7 @@ export function BoardColumn({
   column: BoardColumnModel;
   issues: GhIssue[];
   isDropTarget: boolean;
+  pendingNumbers: ReadonlySet<number>;
   onDragOver: (event: DragEvent<HTMLDivElement>, columnId: string) => void;
   onDragLeave: () => void;
   onDrop: (event: DragEvent<HTMLDivElement>, columnId: string) => void;
@@ -41,6 +43,7 @@ export function BoardColumn({
           <IssueCard
             key={issue.number}
             issue={issue}
+            pending={pendingNumbers.has(issue.number)}
             onDragStart={onCardDragStart}
             onDragEnd={onCardDragEnd}
             onSelect={onSelectIssue}

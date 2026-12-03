@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   createEnvironment,
   deleteEnvironment,
@@ -27,6 +27,15 @@ export function EnvironmentManager({
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
 
   const sshEnvironments = environments.filter((env) => env.kind === "ssh");
 
@@ -39,7 +48,10 @@ export function EnvironmentManager({
     setNotice(null);
     try {
       const portValue = port.trim() ? Number(port.trim()) : null;
-      if (portValue !== null && (!Number.isInteger(portValue) || portValue < 1)) {
+      if (
+        portValue !== null &&
+        (!Number.isInteger(portValue) || portValue < 1 || portValue > 65535)
+      ) {
         throw new Error("端口需要是 1 到 65535 之间的整数");
       }
       const created = await createEnvironment({
@@ -53,7 +65,14 @@ export function EnvironmentManager({
       setUser("");
       setHost("");
       setPort("");
-      setNotice(`已保存 ${created.label}，可以点「测试」确认能否连接`);
+      setNotice(`已保存 ${created.label}，正在测试连接…`);
+      try {
+        await testEnvironmentConnection(created.id);
+        setNotice(`已保存 ${created.label}，连接测试通过`);
+      } catch (caught) {
+        setNotice(`已保存 ${created.label}`);
+        setError(`连接测试失败：${caught instanceof Error ? caught.message : String(caught)}`);
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -62,6 +81,7 @@ export function EnvironmentManager({
   }
 
   async function handleTest(id: string) {
+    if (testingId || deletingId || busy) return;
     setTestingId(id);
     setError(null);
     setNotice(null);
@@ -75,14 +95,26 @@ export function EnvironmentManager({
     }
   }
 
-  async function handleDelete(id: string) {
+  async function handleDelete(environment: Environment) {
+    if (deletingId || testingId || busy) return;
+    if (
+      !window.confirm(
+        `删除 SSH 环境「${environment.label}」？只删除保存的连接，不会影响远程仓库。`,
+      )
+    ) {
+      return;
+    }
+    setDeletingId(environment.id);
     setError(null);
     setNotice(null);
     try {
-      await deleteEnvironment(id);
+      await deleteEnvironment(environment.id);
       await onChanged();
+      setNotice(`已删除 ${environment.label}`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -90,7 +122,13 @@ export function EnvironmentManager({
     <div className="env-manager" role="dialog" aria-label="管理环境">
       <div className="env-manager__head">
         <strong>环境</strong>
-        <button type="button" className="icon-button" onClick={onClose} title="关闭">
+        <button
+          type="button"
+          className="icon-button"
+          onClick={onClose}
+          title="关闭"
+          aria-label="关闭环境管理"
+        >
           ×
         </button>
       </div>
@@ -126,7 +164,7 @@ export function EnvironmentManager({
                   <button
                     type="button"
                     className="env-manager__link"
-                    disabled={testingId === env.id}
+                    disabled={busy || testingId !== null || deletingId !== null}
                     onClick={() => void handleTest(env.id)}
                   >
                     {testingId === env.id ? "测试中…" : "测试"}
@@ -134,9 +172,10 @@ export function EnvironmentManager({
                   <button
                     type="button"
                     className="env-manager__link env-manager__link--danger"
-                    onClick={() => void handleDelete(env.id)}
+                    disabled={busy || testingId !== null || deletingId !== null}
+                    onClick={() => void handleDelete(env)}
                   >
-                    删除
+                    {deletingId === env.id ? "删除中…" : "删除"}
                   </button>
                 </span>
               </li>
@@ -178,6 +217,9 @@ export function EnvironmentManager({
               value={port}
               onChange={(event) => setPort(event.target.value)}
               placeholder="22"
+              type="number"
+              min={1}
+              max={65535}
               inputMode="numeric"
               spellCheck={false}
             />
@@ -191,19 +233,31 @@ export function EnvironmentManager({
               placeholder="可选，例如 生产 VPS"
             />
           </label>
-          <button type="submit" className="app__open" disabled={busy || !user.trim() || !host.trim()}>
-            {busy ? "保存中…" : "添加"}
+          <button
+            type="submit"
+            className="app__open"
+            disabled={busy || testingId !== null || deletingId !== null || !user.trim() || !host.trim()}
+          >
+            {busy ? "保存并测试中…" : "添加"}
           </button>
         </form>
 
         <p className="env-manager__hint">
-          只支持免密登录。添加后先在终端确认 <code>ssh {user || "user"}@{host || "host"}</code>{" "}
-          能直接进入，再点「测试」。
+          只支持免密登录。请先确认 <code>ssh {user || "user"}@{host || "host"}</code>{" "}
+          能直接进入；保存后会自动测试连接。
         </p>
       </div>
 
-      {notice ? <div className="env-manager__notice">{notice}</div> : null}
-      {error ? <div className="env-manager__error">{error}</div> : null}
+      {notice ? (
+        <div className="env-manager__notice" role="status">
+          {notice}
+        </div>
+      ) : null}
+      {error ? (
+        <div className="env-manager__error" role="alert">
+          {error}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -34,10 +34,22 @@ export function IssueDetail({
   const [draft, setDraft] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitNotice, setSubmitNotice] = useState<string | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
 
   // 快速点不同卡片时，旧请求可能后返回；用代号让过期结果失效。
   const generationRef = useRef(0);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousIssueNumberRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    if (previousIssueNumberRef.current !== issueNumber) {
+      closeButtonRef.current?.focus();
+      previousIssueNumberRef.current = issueNumber;
+    }
+  }, [issueNumber]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retryToken 用于重新请求当前 issue。
   useEffect(() => {
     const generation = ++generationRef.current;
     setLoading(true);
@@ -46,6 +58,7 @@ export function IssueDetail({
     setComments([]);
     setDraft("");
     setSubmitError(null);
+    setSubmitNotice(null);
 
     void Promise.all([
       fetchIssueDetail(repo, env, issueNumber),
@@ -69,7 +82,7 @@ export function IssueDetail({
     return () => {
       generationRef.current += 1;
     };
-  }, [env, issueNumber, repo]);
+  }, [env, issueNumber, repo, retryToken]);
 
   async function handleSubmitComment() {
     const body = draft.trim();
@@ -78,11 +91,13 @@ export function IssueDetail({
     }
     setSubmitting(true);
     setSubmitError(null);
+    setSubmitNotice(null);
 
     try {
       const created = await createComment(repo, env, issueNumber, body);
       setComments((current) => [...current, created]);
       setDraft("");
+      setSubmitNotice("评论已发表");
     } catch (caught) {
       setSubmitError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -91,18 +106,42 @@ export function IssueDetail({
   }
 
   return (
-    <aside className="issue-detail" aria-label={`issue #${issueNumber} 详情`}>
+    <aside
+      className="issue-detail"
+      aria-label={`issue #${issueNumber} 详情`}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !submitting) onClose();
+      }}
+    >
       <div className="issue-detail__head">
         <span className="issue-detail__number">#{issueNumber}</span>
-        <button type="button" className="icon-button" onClick={onClose} title="关闭详情">
+        <button
+          type="button"
+          className="icon-button"
+          onClick={onClose}
+          title="关闭详情"
+          aria-label="关闭 issue 详情"
+          ref={closeButtonRef}
+        >
           ×
         </button>
       </div>
 
       {loading ? (
-        <div className="issue-detail__message">正在读取详情…</div>
+        <div className="issue-detail__message" role="status">
+          正在读取详情…
+        </div>
       ) : error ? (
-        <div className="issue-detail__message">{error}</div>
+        <div className="issue-detail__message" role="alert">
+          <p>{error}</p>
+          <button
+            type="button"
+            className="app__open"
+            onClick={() => setRetryToken((current) => current + 1)}
+          >
+            重试
+          </button>
+        </div>
       ) : issue ? (
         <>
           <h3 className="issue-detail__title">{issue.title}</h3>
@@ -153,16 +192,37 @@ export function IssueDetail({
             <textarea
               className="issue-composer__body"
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setSubmitNotice(null);
+              }}
+              onKeyDown={(event) => {
+                if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                  event.preventDefault();
+                  void handleSubmitComment();
+                }
+              }}
               placeholder="写下评论…"
+              aria-label="评论内容"
               rows={3}
+              disabled={submitting}
             />
             <div className="issue-detail__form-actions">
+              <span className="issue-detail__hint">Ctrl + Enter 发表</span>
               <button type="submit" className="app__open" disabled={submitting || !draft.trim()}>
                 {submitting ? "提交中…" : "发表评论"}
               </button>
             </div>
-            {submitError ? <div className="issue-detail__error">{submitError}</div> : null}
+            {submitNotice ? (
+              <div className="env-manager__notice" role="status">
+                {submitNotice}
+              </div>
+            ) : null}
+            {submitError ? (
+              <div className="issue-detail__error" role="alert">
+                {submitError}
+              </div>
+            ) : null}
           </form>
         </>
       ) : null}

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { GhIssue, GhIssueCommitLink } from "../typesGithub";
 import { layoutGantt, issueTimeRange } from "../gantt/ganttLayout";
 import { buildTimeScale } from "../gantt/timeScale";
+import { RefreshButton } from "./RefreshButton";
 
 const BASE_CHART_WIDTH = 1200;
 const TICK_AREA_HEIGHT = 36;
@@ -65,11 +66,22 @@ export function GanttPane({
   if (!repo.trim()) {
     return <div className="gantt__message">先在图谱里打开一个仓库，或到看板填入 owner/repo</div>;
   }
-  if (error) {
-    return <div className="gantt__message">{error}</div>;
+  if (error && issues.length === 0) {
+    return (
+      <div className="gantt__message gantt__message--error" role="alert">
+        <span>{error}</span>
+        <button type="button" className="app__open" onClick={onRefresh}>
+          重试
+        </button>
+      </div>
+    );
   }
-  if (loading) {
-    return <div className="gantt__message">正在读取 issue…</div>;
+  if (loading && issues.length === 0) {
+    return (
+      <div className="gantt__message" role="status">
+        正在读取 issue…
+      </div>
+    );
   }
   if (issues.length === 0) {
     return <div className="gantt__message">这个仓库还没有 issue</div>;
@@ -85,9 +97,10 @@ export function GanttPane({
           <h2>甘特图</h2>
           <span className="pane__repo">{repo}</span>
         </div>
-        <div className="gantt__zoom">
+        <fieldset className="gantt__zoom" aria-label="甘特图缩放">
           <button
             type="button"
+            aria-pressed={zoom === 1}
             className={`view-switcher__tab${zoom === 1 ? " view-switcher__tab--active" : ""}`}
             onClick={() => setZoom(1)}
           >
@@ -95,6 +108,7 @@ export function GanttPane({
           </button>
           <button
             type="button"
+            aria-pressed={zoom === 2}
             className={`view-switcher__tab${zoom === 2 ? " view-switcher__tab--active" : ""}`}
             onClick={() => setZoom(2)}
           >
@@ -102,17 +116,24 @@ export function GanttPane({
           </button>
           <button
             type="button"
+            aria-pressed={zoom === 4}
             className={`view-switcher__tab${zoom === 4 ? " view-switcher__tab--active" : ""}`}
             onClick={() => setZoom(4)}
           >
             4×
           </button>
-        </div>
-        <button type="button" className="icon-button" onClick={onRefresh} title="刷新">
-          刷新
-        </button>
+        </fieldset>
+        <RefreshButton refreshing={loading} onClick={onRefresh} />
       </div>
 
+      {error ? (
+        <div className="board-pane__action-error" role="alert">
+          <span>{error}，已保留当前内容。</span>
+          <button type="button" onClick={onRefresh}>
+            重试
+          </button>
+        </div>
+      ) : null}
       {linksTruncated ? (
         <div className="gantt__notice">提交关联仅扫描了最近 2000 条提交</div>
       ) : null}

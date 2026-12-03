@@ -3,7 +3,8 @@ import type { GitCommitGraphCommit } from "../types";
 import { layoutGitGraph, type GitGraphLayoutPath } from "../layout/layout";
 import { CommitDetail } from "./CommitDetail";
 import { RefChip, formatCommitTime, getShortHash } from "./GitGraphDisplay";
-import { GitGraphIcon, MergeIcon, RefreshIcon } from "./icons";
+import { GitGraphIcon, MergeIcon } from "./icons";
+import { RefreshButton } from "./RefreshButton";
 
 export interface GitGraphPaneProps {
   commits: readonly GitCommitGraphCommit[];
@@ -76,16 +77,7 @@ export function GitGraphPane({
           {repoRoot ? <span className="pane__repo">{repoRoot}</span> : null}
         </div>
         {onRefresh ? (
-          <button
-            type="button"
-            className={`icon-button${refreshing ? " icon-button--spin" : ""}`}
-            disabled={refreshing}
-            title="刷新"
-            aria-label="刷新"
-            onClick={onRefresh}
-          >
-            <RefreshIcon className="icon-button__icon" />
-          </button>
+          <RefreshButton refreshing={refreshing} disabled={loadingMore} onClick={onRefresh} />
         ) : null}
       </div>
 
@@ -177,6 +169,8 @@ export function GitGraphPane({
                       .filter(Boolean)
                       .join(" ")}
                     style={{ height: layout.rowHeight, gridTemplateColumns: TABLE_COLUMNS }}
+                    aria-expanded={expandedCommitHash === row.commit.hash}
+                    aria-controls="commit-detail"
                     onClick={() => {
                       onSelectCommit(row.commit.hash);
                       setExpandedCommitHash((current) =>
@@ -185,6 +179,8 @@ export function GitGraphPane({
                     }}
                     onMouseEnter={() => setHoveredCommitHash(row.commit.hash)}
                     onMouseLeave={() => setHoveredCommitHash(null)}
+                    onFocus={() => setHoveredCommitHash(row.commit.hash)}
+                    onBlur={() => setHoveredCommitHash(null)}
                   >
                     <span className="commit-row__desc">
                       {row.commit.refs.slice(0, 4).map((refItem) => (
