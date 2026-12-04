@@ -29,6 +29,7 @@ export function BoardPane({
   loadingMore,
   hasMore,
   error,
+  updateIssues,
   reload,
   loadMore,
   onRepoChange,
@@ -40,6 +41,7 @@ export function BoardPane({
   loadingMore: boolean;
   hasMore: boolean;
   error: string | null;
+  updateIssues: (updater: (current: GhIssue[]) => GhIssue[]) => void;
   reload: () => Promise<void>;
   loadMore: () => Promise<void>;
   onRepoChange: (next: string) => void;
@@ -47,7 +49,6 @@ export function BoardPane({
   const [repoInput, setRepoInput] = useState(repo);
   const [sourceId, setSourceId] = useState("label");
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const [issuesOverride, setIssuesOverride] = useState<GhIssue[] | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{
     message: string;
@@ -59,6 +60,7 @@ export function BoardPane({
   const dragRef = useRef<{ number: number; from: string } | null>(null);
   const pendingRef = useRef<Set<number>>(new Set());
   const actionGenerationRef = useRef(0);
+  const mountedRef = useRef(false);
 
   const [projects, setProjects] = useState<GhProjectSummary[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
@@ -145,7 +147,7 @@ export function BoardPane({
     setProjectLoading(true);
     setProjectError(null);
 
-    void fetchProjectBoard(env, selectedProjectId)
+    void fetchProjectBoard(env, selectedProjectId, repo)
       .then((board) => {
         if (cancelled) return;
         setProjectBoard(board);
@@ -165,11 +167,27 @@ export function BoardPane({
     return () => {
       cancelled = true;
     };
-  }, [env, selectedProjectId]);
+  }, [env, repo, selectedProjectId]);
 
-  const currentIssues = issuesOverride ?? issues;
+  const currentIssues = issues;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  function updateCurrentIssues(updater: (current: GhIssue[]) => GhIssue[]) {
+    if (mountedRef.current) {
+      updateIssues(updater);
+    }
+  }
 
   function markPending(issueNumber: number, pending: boolean) {
+    if (!mountedRef.current) {
+      return;
+    }
     if (pending) {
       pendingRef.current.add(issueNumber);
     } else {
@@ -185,12 +203,6 @@ export function BoardPane({
       return next;
     });
   }
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 依赖 issues 是为了在服务端列表变化时清空本地乐观结果，effect 本身不读取它。
-  useEffect(() => {
-    // 服务端列表变化（刷新 / 切仓库）时丢弃本地乐观结果，以服务端为准。
-    setIssuesOverride(null);
-  }, [issues]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, GhIssue[]>();
@@ -320,19 +332,16 @@ export function BoardPane({
 
     const patch = strategy.patchFor(target, columnId);
     const optimistic = applyPatchLocally(snapshot, dragging.number, patch);
-    setIssuesOverride(optimistic);
+    const optimisticTarget = optimistic.find((issue) => issue.number === dragging.number)!;
+    updateCurrentIssues(() => optimistic);
     markPending(dragging.number, true);
     setActionError(null);
     setActionNotice(null);
 
     try {
       const updated = await patchIssue(repo, env, dragging.number, patch);
-      // 成功后保留乐观结果并用服务端返回的数据校正；hook 里的 issues 仍是拖拽前的快照，
-      // 立即清掉 override 会让卡片弹回原列，等下次刷新时再由上面的 effect 回落到服务端列表。
-      setIssuesOverride((current) =>
-        current
-          ? current.map((issue) => (issue.number === updated.number ? updated : issue))
-          : current,
+      updateCurrentIssues((current) =>
+        current.map((issue) => (issue.number === updated.number ? updated : issue)),
       );
       if (actionGeneration === actionGenerationRef.current) {
         setActionNotice({
@@ -346,12 +355,10 @@ export function BoardPane({
         });
       }
     } catch (error) {
-      // 只回滚这一张卡，避免把其它卡片的乐观结果一起覆盖回旧值；
-      // override 已被清空（切仓库 / 刷新）时保持为 null，绝不能回退到旧仓库的 snapshot。
-      setIssuesOverride((current) =>
-        current
-          ? current.map((issue) => (issue.number === dragging.number ? original : issue))
-          : null,
+      updateCurrentIssues((current) =>
+        current.map((issue) =>
+          issue.number === dragging.number && issue === optimisticTarget ? original : issue,
+        ),
       );
       if (actionGeneration === actionGenerationRef.current) {
         setActionError(error instanceof Error ? error.message : String(error));
@@ -412,22 +419,22 @@ export function BoardPane({
       return;
     }
     const patch = strategy.patchFor(target, undo.from);
-    setIssuesOverride(applyPatchLocally(currentIssues, undo.issueNumber, patch));
+    const optimistic = applyPatchLocally(currentIssues, undo.issueNumber, patch);
+    const optimisticTarget = optimistic.find((issue) => issue.number === undo.issueNumber)!;
+    updateCurrentIssues(() => optimistic);
     try {
       const updated = await patchIssue(repo, env, undo.issueNumber, patch);
-      setIssuesOverride((current) =>
-        current
-          ? current.map((issue) => (issue.number === updated.number ? updated : issue))
-          : current,
+      updateCurrentIssues((current) =>
+        current.map((issue) => (issue.number === updated.number ? updated : issue)),
       );
       if (actionGeneration === actionGenerationRef.current) {
         setActionNotice({ message: `已撤销 #${undo.issueNumber} 的移动` });
       }
     } catch (error) {
-      setIssuesOverride((current) =>
-        current
-          ? current.map((issue) => (issue.number === undo.issueNumber ? target : issue))
-          : current,
+      updateCurrentIssues((current) =>
+        current.map((issue) =>
+          issue.number === undo.issueNumber && issue === optimisticTarget ? target : issue,
+        ),
       );
       if (actionGeneration === actionGenerationRef.current) {
         setActionError(`撤销失败：${error instanceof Error ? error.message : String(error)}`);
@@ -522,7 +529,6 @@ export function BoardPane({
           env={env}
           onCreated={(issue) => {
             actionGenerationRef.current += 1;
-            setIssuesOverride(null);
             setActionError(null);
             setActionNotice({ message: `已创建 issue #${issue.number}` });
             void reload();

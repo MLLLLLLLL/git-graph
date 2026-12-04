@@ -1,3 +1,4 @@
+import { withAccessToken } from "./accessToken";
 import type {
   CommitLinkScanResult,
   GhComment,
@@ -19,7 +20,7 @@ async function readError(response: Response): Promise<string> {
 async function requestJson<T>(input: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(input, init);
+    response = await fetch(input, withAccessToken(init));
   } catch {
     throw new Error("网络请求失败，请检查网络或 API 服务是否在运行");
   }
@@ -32,7 +33,7 @@ async function requestJson<T>(input: string, init?: RequestInit): Promise<T> {
 async function requestVoid(input: string, init?: RequestInit): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(input, init);
+    response = await fetch(input, withAccessToken(init));
   } catch {
     throw new Error("网络请求失败，请检查网络或 API 服务是否在运行");
   }
@@ -275,8 +276,9 @@ export async function fetchProjects(repo: string, env: string): Promise<GhProjec
 export async function fetchProjectBoard(
   env: string,
   projectId: string,
+  repo: string,
 ): Promise<GhProjectBoard> {
-  const params = new URLSearchParams({ env });
+  const params = new URLSearchParams({ env, repo });
   return requestJson<GhProjectBoard>(
     `/api/github/projects/${encodeURIComponent(projectId)}/board?${params.toString()}`,
   );

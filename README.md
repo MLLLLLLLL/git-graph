@@ -40,7 +40,7 @@ A local web tool for reading a Git repository at a glance: commit history drawn 
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js `^20.19.0` or `>=22.12.0`
 - [GitHub CLI](https://cli.github.com/) installed and authenticated (`gh auth login`)
 
 The commit graph works without `gh`. The issue board needs it. Reading a WSL distribution needs Windows with WSL installed; reading an SSH host needs an `ssh` client and key-based login.

@@ -15,6 +15,7 @@ export function GanttPane({
   links,
   linksTruncated,
   loading,
+  loadingMore,
   error,
   onRefresh,
 }: {
@@ -23,6 +24,7 @@ export function GanttPane({
   links: GhIssueCommitLink[];
   linksTruncated: boolean;
   loading: boolean;
+  loadingMore: boolean;
   error: string | null;
   onRefresh: () => void;
 }) {
@@ -123,7 +125,7 @@ export function GanttPane({
             4×
           </button>
         </fieldset>
-        <RefreshButton refreshing={loading} onClick={onRefresh} />
+        <RefreshButton refreshing={loading} disabled={loadingMore} onClick={onRefresh} />
       </div>
 
       {error ? (

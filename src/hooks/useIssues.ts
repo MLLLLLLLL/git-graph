@@ -11,6 +11,7 @@ export interface UseIssuesResult {
   loadingMore: boolean;
   hasMore: boolean;
   error: string | null;
+  updateIssues: (updater: (current: GhIssue[]) => GhIssue[]) => void;
   reload: () => Promise<void>;
   loadMore: () => Promise<void>;
 }
@@ -31,6 +32,7 @@ export function useIssues(repo: string, env: string): UseIssuesResult {
     const key = `${env}\0${repo}`;
     const replacing = loadedKeyRef.current !== key;
 
+    setLoadingMore(false);
     if (!repo.trim()) {
       loadedKeyRef.current = key;
       setIssues([]);
@@ -121,6 +123,10 @@ export function useIssues(repo: string, env: string): UseIssuesResult {
     }
   }, [env, hasMore, loading, loadingMore, nextPage, repo]);
 
+  const updateIssues = useCallback((updater: (current: GhIssue[]) => GhIssue[]) => {
+    setIssues(updater);
+  }, []);
+
   useEffect(() => {
     void load();
     return () => {
@@ -135,6 +141,7 @@ export function useIssues(repo: string, env: string): UseIssuesResult {
     loadingMore,
     hasMore,
     error,
+    updateIssues,
     reload: load,
     loadMore,
   };

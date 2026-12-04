@@ -1,5 +1,6 @@
 import type { GhLabel } from "../src/typesGithub";
 import { runGhApi, runGhText, GitHubError } from "./githubCli";
+import { listAllPages } from "./githubPagination";
 import type { Environment } from "./executor";
 
 interface RawLabel {
@@ -22,7 +23,7 @@ function normalizeColor(value: string): string {
 }
 
 export async function listLabels(repo: string, env: Environment): Promise<GhLabel[]> {
-  const raw = await runGhApi<RawLabel[]>(env, [`repos/${repo}/labels?per_page=100`]);
+  const raw = await listAllPages<RawLabel>(env, `repos/${repo}/labels`);
   return raw.map(toLabel);
 }
 

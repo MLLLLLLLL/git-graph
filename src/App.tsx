@@ -377,6 +377,7 @@ export function App() {
             loadingMore={issuesState.loadingMore}
             hasMore={issuesState.hasMore}
             error={issuesState.error}
+            updateIssues={issuesState.updateIssues}
             reload={issuesState.reload}
             loadMore={issuesState.loadMore}
             onRepoChange={handleRepoChange}
@@ -395,6 +396,7 @@ export function App() {
             links={commitLinks}
             linksTruncated={linksTruncated}
             loading={issuesState.loading}
+            loadingMore={issuesState.loadingMore}
             error={issuesState.error}
             onRefresh={() => void issuesState.reload()}
           />

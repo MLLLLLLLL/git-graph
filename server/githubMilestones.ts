@@ -1,5 +1,6 @@
 import type { GhMilestone } from "../src/typesGithub";
 import { runGhApi, runGhText, GitHubError } from "./githubCli";
+import { listAllPages } from "./githubPagination";
 import type { Environment } from "./executor";
 
 interface RawMilestone {
@@ -21,9 +22,7 @@ function toMilestone(raw: RawMilestone): GhMilestone {
 }
 
 export async function listMilestones(repo: string, env: Environment): Promise<GhMilestone[]> {
-  const raw = await runGhApi<RawMilestone[]>(env, [
-    `repos/${repo}/milestones?state=all&per_page=100`,
-  ]);
+  const raw = await listAllPages<RawMilestone>(env, `repos/${repo}/milestones?state=all`);
   return raw.map(toMilestone);
 }
 

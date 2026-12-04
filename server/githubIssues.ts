@@ -9,6 +9,7 @@ import type {
 } from "../src/typesGithub";
 import { runGhApi } from "./githubCli";
 import { GitHubError } from "./githubCli";
+import { listAllPages } from "./githubPagination";
 import { execInEnvironment, type Environment } from "./executor";
 
 export interface RawIssue {
@@ -237,9 +238,7 @@ export async function listComments(
   env: Environment,
   issueNumber: number,
 ): Promise<GhComment[]> {
-  const raw = await runGhApi<RawComment[]>(env, [
-    `repos/${repo}/issues/${issueNumber}/comments?per_page=100`,
-  ]);
+  const raw = await listAllPages<RawComment>(env, `repos/${repo}/issues/${issueNumber}/comments`);
   return raw.map(normalizeComment);
 }
 

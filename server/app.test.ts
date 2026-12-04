@@ -1,4 +1,4 @@
-import type { Server } from "node:http";
+import { request as requestHttp, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import app from "./app";
 
@@ -33,6 +33,46 @@ function send(path: string, method: string, body: unknown) {
     body: JSON.stringify(body),
   });
 }
+
+function getStatusWithHost(host: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const target = new URL(baseUrl);
+    const request = requestHttp(
+      {
+        hostname: target.hostname,
+        port: target.port,
+        path: "/api/environments",
+        headers: { Host: host },
+      },
+      (response) => {
+        response.resume();
+        response.on("end", () => resolve(response.statusCode ?? 0));
+      },
+    );
+    request.on("error", reject);
+    request.end();
+  });
+}
+
+describe("本地请求边界", () => {
+  it("拒绝非本机 Host", async () => {
+    await expect(getStatusWithHost("attacker.example")).resolves.toBe(403);
+  });
+
+  it("拒绝跨站 Origin", async () => {
+    const response = await fetch(`${baseUrl}/api/environments`, {
+      headers: { Origin: "https://attacker.example" },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it("允许本机 Vite 开发服务器 Origin", async () => {
+    const response = await fetch(`${baseUrl}/api/github/issues`, {
+      headers: { Origin: "http://localhost:5173" },
+    });
+    expect(response.status).toBe(400);
+  });
+});
 
 describe("路由参数校验", () => {
   it("issues 缺 repo 时返回 400", async () => {

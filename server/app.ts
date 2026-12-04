@@ -70,12 +70,41 @@ function resolveEnvParam(value: unknown): string {
   return env || "local";
 }
 
+function isLoopbackHostname(value: string): boolean {
+  const hostname = value.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+}
+
+function isLoopbackOrigin(value: string): boolean {
+  try {
+    const origin = new URL(value);
+    return (
+      (origin.protocol === "http:" || origin.protocol === "https:") &&
+      isLoopbackHostname(origin.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 function parseIssueNumber(value: string): number | null {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 const app = express();
+app.use((req, res, next) => {
+  if (!isLoopbackHostname(req.hostname)) {
+    res.status(403).json({ error: "仅允许通过本机地址访问" });
+    return;
+  }
+  const origin = req.get("origin");
+  if ((origin && !isLoopbackOrigin(origin)) || req.get("sec-fetch-site") === "cross-site") {
+    res.status(403).json({ error: "拒绝跨站请求" });
+    return;
+  }
+  next();
+});
 app.use(express.json());
 
 app.get("/api/git-graph", async (req, res) => {
@@ -502,7 +531,8 @@ app.get("/api/github/projects", async (req, res) => {
 app.get("/api/github/projects/:id/board", async (req, res) => {
   try {
     const env = await getEnvironment(resolveEnvParam(req.query.env));
-    res.json(await getProjectBoard(env, req.params.id));
+    const repo = resolveRepoParam(req.query.repo);
+    res.json(await getProjectBoard(env, req.params.id, repo));
   } catch (error) {
     respondError(res, error);
   }

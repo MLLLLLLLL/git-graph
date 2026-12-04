@@ -89,7 +89,7 @@ function parseDecorationRef(rawRef: string): GitCommitGraphRef | null {
 
 function parseRefs(rawDecorations: string): GitCommitGraphRef[] {
   const refs: GitCommitGraphRef[] = [];
-  for (const rawDecoration of rawDecorations.split(",")) {
+  for (const rawDecoration of rawDecorations.split(", ")) {
     const decoration = rawDecoration.trim();
     if (!decoration) {
       continue;

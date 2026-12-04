@@ -40,7 +40,7 @@ English version: [README.md](README.md)
 
 ## 环境要求
 
-- Node.js 20 及以上
+- Node.js `^20.19.0` 或 `>=22.12.0`
 - 已安装并登录 [GitHub CLI](https://cli.github.com/)（`gh auth login`）
 
 只使用提交图谱时不需要 `gh`，看板功能需要。读取 WSL 需要 Windows 且已安装 WSL；读取 SSH 主机需要 `ssh` 客户端并已配置免密登录。

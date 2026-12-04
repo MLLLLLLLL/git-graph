@@ -21,6 +21,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache: false
+
       - name: Install dependencies
         run: npm ci
 
@@ -35,3 +40,15 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Test Go implementation
+        working-directory: native
+        run: go test ./...
+
+      - name: Vet Go implementation
+        working-directory: native
+        run: go vet ./...
+
+      - name: Build native server
+        working-directory: native
+        run: go build -o "$RUNNER_TEMP/git-graph-native" ./cmd/git-graph

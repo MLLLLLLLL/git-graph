@@ -1,3 +1,4 @@
+import { withAccessToken } from "./accessToken";
 import type {
   Environment,
   EnvironmentListResult,
@@ -13,7 +14,7 @@ async function readError(response: Response): Promise<string> {
 async function requestJson<T>(input: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(input, init);
+    response = await fetch(input, withAccessToken(init));
   } catch {
     throw new Error("网络请求失败，请检查 API 服务是否在运行");
   }
@@ -63,7 +64,10 @@ export async function createEnvironment(input: AddSshInput): Promise<Environment
 export async function deleteEnvironment(id: string): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(`/api/environments/${encodeURIComponent(id)}`, { method: "DELETE" });
+    response = await fetch(
+      `/api/environments/${encodeURIComponent(id)}`,
+      withAccessToken({ method: "DELETE" }),
+    );
   } catch {
     throw new Error("网络请求失败，请检查 API 服务是否在运行");
   }

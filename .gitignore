@@ -11,10 +11,15 @@ Desktop.ini
 
 # 依赖与构建产物
 node_modules/
-dist/
+/dist/
 build/
 __pycache__/
 *.pyc
+
+# Go 子项目
+native/dist/
+native/internal/web/dist/*
+!native/internal/web/dist/.gitkeep
 
 # 环境变量与密钥
 .env
