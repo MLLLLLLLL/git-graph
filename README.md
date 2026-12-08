@@ -1,141 +1,176 @@
 # Git Graph
 
-[![CI](https://github.com/MLLLLLLLL/git-graph/actions/workflows/ci.yml/badge.svg)](https://github.com/MLLLLLLLL/git-graph/actions/workflows/ci.yml)
+<p align="center">
+  <a href="https://github.com/MLLLLLLLL/git-graph/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/MLLLLLLLL/git-graph/actions/workflows/ci.yml/badge.svg"></a>
+</p>
 
-A local web tool for reading a Git repository at a glance: commit history drawn as a branch graph, plus a kanban board for the repository's GitHub issues.
+<p align="center">
+  <strong>Graph · Board · Gantt</strong><br>
+  Read a Git repository locally: how commits branch and merge, which column an issue sits in, and how long it stayed open.<br>
+  <a href="README-zh.md">中文</a>
+</p>
 
-中文说明见 [README-zh.md](README-zh.md).
+The server listens on `127.0.0.1`. Pick an environment and a repository path; `git` and `gh` run there, and only the result comes back.
 
-## Features
+## Contents
 
-**Commit graph**
-
-- Lane-based layout with merge curves and per-branch coloring
-- `HEAD`, branch, remote and tag refs shown as chips on each row
-- Hover a commit to highlight the edges connected to it
-- Click a commit to inspect its hash, author, date and parents
-- Load more history incrementally
-
-**Issue board**
-
-- Load any repository's issues through the selected environment's `gh` CLI
-- Three board sources: `status:*` labels, open/closed state, or a GitHub Projects v2 single-select field (needs the `read:project` scope)
-- Drag a card between columns to update the issue on GitHub. Updates apply optimistically and roll back per card if the request fails
-- Click a card to read its body and comments, and post a comment
-- Manage labels and milestones from the board: create and delete them, and open or close milestones
-- Create issues without leaving the board
-- Load more issues incrementally
-
-**Gantt timeline**
-
-- One bar per issue, from creation to close — open issues extend to today with a dashed tail
-- Grouped by milestone, with issues that have none at the bottom
-- Dots on a bar mark commits whose message references that issue
-- 1× / 2× / 4× zoom with horizontal scrolling
-
-**Interface**
-
-- Dark and light themes, remembered across sessions
-- No UI, charting or drag-and-drop libraries — plain SVG, CSS variables and native drag events
-
-## Requirements
-
-- Node.js `^20.19.0` or `>=22.12.0`
-- [GitHub CLI](https://cli.github.com/) installed and authenticated (`gh auth login`)
-
-The commit graph works without `gh`. The issue board needs it. Reading a WSL distribution needs Windows with WSL installed; reading an SSH host needs an `ssh` client and key-based login.
+- [Getting started](#getting-started)
+- [Three views](#three-views)
+- [Environments](#environments)
+- [Scripts](#scripts)
+- [Configuration](#configuration)
+- [How it works](#how-it-works)
+- [API](#api)
+- [Layout](#layout)
+- [Limitations](#limitations)
+- [License](#license)
 
 ## Getting started
+
+- Node.js `^20.19.0` or `>=22.12.0`
+- The board and the issue data on the Gantt view need the [GitHub CLI](https://cli.github.com/), already signed in (`gh auth login`)
+- The commit graph needs only `git`
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The web app runs on port 5173 and proxies `/api` to the API server on port 3001.
+Open <http://localhost:5173>. The page is served on 5173 and proxies `/api` to the API on 3001.
 
-To run the production build instead:
+The production build serves the page and the API from one process:
 
 ```bash
 npm run build
 npm start
 ```
 
-Then open http://127.0.0.1:3001 — Express serves both the API and the built frontend.
+Open <http://127.0.0.1:3001>.
+
+## Three views
+
+The header switches among three views of the same environment and repository path. When `origin` resolves to `owner/repo`, the board fills that repository in.
+
+### Graph
+
+Lane layout, curved merges, and a color per branch. Each row carries `HEAD`, branch, remote, and tag chips. Hover a commit to light the edges that touch it; click it to read the hash, author, date, and parents. Older history loads a page at a time.
+
+### Board
+
+Issues come from `gh` in the selected environment. Columns come from one of three sources:
+
+| Source | Columns | Dragging a card |
+| --- | --- | --- |
+| `status:*` labels | The label name without the prefix | Changes labels |
+| open / closed | Two fixed columns | Opens or closes the issue |
+| A Projects v2 single-select field | The field's options | Sets that field |
+
+Projects v2 needs the `read:project` scope (`gh auth refresh -s project`). Without it, the board explains what is missing and stays as it is.
+
+A drag updates the card immediately. If the request fails, only that card returns to its column. Open a card to read the body and comments, and to post a comment. Labels and milestones are created, edited, and deleted from the board; milestones can be opened or closed. New issues are created here, and the list loads further pages.
+
+### Gantt
+
+One bar per issue, from creation to close. An open issue runs to today and ends in a dashed tail. Bars are grouped by milestone, with issues that have none at the bottom. A dot marks a commit whose message references that issue. Zoom is 1×, 2×, or 4×, and the timeline scrolls horizontally.
+
+Bar dates are the issue's creation and close times on GitHub. The chart displays them.
+
+### Appearance
+
+Dark and light themes are remembered. The three views are drawn in this project: SVG, CSS variables, and the browser's own drag events.
+
+## Environments
+
+| | Local | WSL distribution | SSH host |
+| --- | --- | --- | --- |
+| How it appears | Always available; cannot be removed | Discovered with `wsl -l -q` | Added in the environment panel |
+| Requirements | Any platform | Windows with WSL installed | A local `ssh` client and key-based login on the host |
+| Which `gh` the board uses | The local login | `gh` inside that distribution | `gh` on the host |
+
+A repository on WSL or SSH stays where it is. After it loads, `owner/repo` is inferred from `origin`, and issue reads and writes use that machine's `gh` login.
+
+SSH uses key-based login. Run `ssh-copy-id` first. Invocations pass `BatchMode=yes`, so a password prompt fails immediately. The connect timeout is 5 seconds and the overall timeout is 30 seconds. Failures are reported separately: unreachable host, authentication failure, missing directory, and not a git repository.
+
+The API runs commands only for environments already in the saved list. SSH entries live in `~/.git-graph/connections.json` and record the user, host, port, and label.
 
 ## Scripts
 
-| Command | Description |
+| Command | What it does |
 | --- | --- |
-| `npm run dev` | Run the API and web dev servers together |
+| `npm run dev` | Run the API and the web dev server together |
 | `npm run dev:api` | API only, port 3001 |
 | `npm run dev:web` | Web only, port 5173 |
 | `npm run build` | Type-check, then build the frontend into `dist/` |
-| `npm start` | Serve the API plus the built frontend from port 3001 |
-| `npm test` | Run the vitest suite |
-| `npm run lint` | Run Biome lint checks |
+| `npm start` | Serve the API and the built frontend on port 3001 |
+| `npm test` | Run the Vitest suite |
+| `npm run lint` | Run Biome |
 
 ## Configuration
 
-| Variable | Default | Description |
+| Variable | Default | Role |
 | --- | --- | --- |
-| `GIT_GRAPH_API_PORT` | `3001` | Port the API listens on. `PORT` is deliberately ignored: dev tooling injects it to pick the frontend port. |
-| `GITHUB_TOKEN` | — | Optional. Forwarded to `gh` as `GH_TOKEN`. When unset, the CLI's stored login is used. The token is never returned to the browser. |
-
-## Remote environments
-
-Besides the machine running this service, a repository can be read inside a WSL distribution or on an SSH host. Only the result is transferred — nothing is cloned locally.
-
-- **WSL** — distributions are discovered automatically through `wsl -l -q` (Windows only; on other platforms the WSL section simply reports that it is not applicable).
-- **SSH** — add a host from the environment manager (user, host, port, optional label). Only key-based passwordless login is supported: run `ssh-copy-id` first. SSH is invoked with `BatchMode=yes`, so a password prompt fails fast instead of hanging.
-- **Scope** — the API only accepts environments that are present in the saved list; it never runs commands against an arbitrary host passed in from outside.
-- **Storage** — SSH entries live in `~/.git-graph/connections.json`. No credentials are stored.
-- **Board** — also runs `gh` in the selected environment. After loading a remote repository it infers `owner/repo` from `origin`, and reads or writes issues using that machine's `gh` login; the local CLI is used when the environment is local. `gh` must be installed and authenticated on that machine.
-
-Commands go through `wsl.exe -d <distro> -e` or `ssh`, with a 5-second connect timeout and a 30-second overall timeout. Failures are reported as separate messages for unreachable host, authentication failure, missing directory, and "not a git repository".
+| `GIT_GRAPH_API_PORT` | `3001` | API port. Dev tooling uses `PORT` for the frontend, so the API has its own variable. |
+| `GITHUB_TOKEN` | unset | Optional. Forwarded to `gh` as `GH_TOKEN`. When unset, the CLI's stored login is used. The token is never returned to the browser. |
 
 ## How it works
 
-**Commit graph.** The server runs `git log --topo-order --date-order` and parses the NUL-separated output into commits. The client feeds that list to a pure layout function that assigns lanes and pixel coordinates, then renders paths and nodes as plain SVG.
+```mermaid
+flowchart LR
+  UI["Graph · Board · Gantt"] --> API["API · 127.0.0.1"]
+  API --> ENV["Local / WSL / SSH"]
+  ENV --> GIT["git log"]
+  ENV --> GH["gh"]
+```
 
-**Issue board.** The server shells out to the `gh` CLI, so authentication is entirely the CLI's concern. Issues are normalized into a shared TypeScript shape, and a small strategy interface decides what the board columns are and how a move is expressed as an API patch — which lets the label-based and state-based boards share the same drag-and-drop code.
+Commits come from the NUL-separated output of `git log --topo-order --date-order`. A pure function on the client assigns lanes and coordinates, and the result is drawn as SVG.
+
+Issues are normalized to one shared type. A small strategy decides the columns and the patch a move becomes, so the three boards share one drag-and-drop path. Authentication stays with `gh`.
 
 ## API
 
-| Method | Path | Description |
-| --- | --- | --- |
-| GET | `/api/git-graph` | Commit history for a local repository path |
-| GET | `/api/github/status` | Login state and token scopes |
-| GET | `/api/github/issues` | Issue list with a pagination cursor |
-| POST | `/api/github/issues` | Create an issue |
-| PATCH | `/api/github/issues/:number` | Update state or labels |
+GitHub routes take `repo=owner/name`. Reading a repository outside the local machine also takes `env`.
 
-## Project structure
+| Area | Method | Path | Role |
+| --- | --- | --- | --- |
+| Graph | `GET` | `/api/git-graph` | Paged commit history |
+| Repo | `GET` | `/api/repo-info` | Repository root and inferred `owner/repo` |
+| Environments | `GET` `POST` | `/api/environments` | List environments, or add an SSH host |
+| Environments | `DELETE` | `/api/environments/:id` | Remove an SSH host |
+| Environments | `POST` | `/api/environments/:id/test` | Check that the environment can run a command |
+| Auth | `GET` | `/api/github/status` | `gh` login state and token scopes |
+| Issues | `GET` `POST` | `/api/github/issues` | Paged list, or create |
+| Issues | `GET` `PATCH` | `/api/github/issues/:number` | Read, or update state and labels |
+| Comments | `GET` `POST` | `/api/github/issues/:number/comments` | Read or post a comment |
+| Commit links | `GET` | `/api/github/issue-commits` | Issues referenced from commit messages |
+| Labels | `GET` `POST` | `/api/github/labels` | List, or create |
+| Labels | `PATCH` `DELETE` | `/api/github/labels/:name` | Update or delete |
+| Milestones | `GET` `POST` | `/api/github/milestones` | List, or create |
+| Milestones | `PATCH` `DELETE` | `/api/github/milestones/:number` | Update, open or close, or delete |
+| Projects | `GET` | `/api/github/projects` | Projects on the repository |
+| Projects | `GET` | `/api/github/projects/:id/board` | Columns and cards for one project |
+| Projects | `POST` | `/api/github/projects/:id/issues/:number/status` | Set a single-select field |
+
+## Layout
 
 ```
-server/          Express API: git log parsing, gh CLI wrapper, GitHub routes
+server/       Express: git parsing, the gh wrapper, environments, GitHub routes
 src/
-  layout/        Commit graph layout (pure functions)
-  board/         Board column strategies (pure functions)
-  components/    UI components
-  hooks/         Data loading
-docs/            Change log
+  layout/     Commit-graph lanes and coordinates
+  board/      Board column strategies
+  gantt/      Time scale and bar layout
+  components/ UI
+  hooks/      Data loading
+docs/         Change notes and design records
 ```
 
 ## Limitations
 
-- The board reads issues page by page; there is no search or filtering yet
-- The Projects v2 source requires the `read:project` scope (`gh auth refresh -s project`); without it the board shows a prompt instead of columns
-- Gantt bars are read-only: issue dates cannot be edited on GitHub, so there is no drag-to-reschedule
-- Commit dots come from the local repository's log, so they only line up when the board's issues and the graph's repository are the same project
-- Write actions require push access to the target repository; read-only repositories show the API's error and roll the card back
-
-## Attribution
-
-The commit graph layout algorithm and part of the `git log` parsing are ported from [zai-org/ZCode](https://github.com/zai-org/ZCode), licensed under Apache-2.0. See [NOTICE.md](NOTICE.md) for the exact files and the changes made.
+- The board loads page by page. Search and filtering are not built yet.
+- Commit dots on the Gantt view come from the open repository's log, so they line up when that repository and the board's issues are the same project.
+- Writes need push access on the target repository. When access is missing, the UI shows the API error and the card returns to its column.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+The layout algorithm and part of the `git log` parsing come from [zai-org/ZCode](https://github.com/zai-org/ZCode) (Apache-2.0). The files and the changes made to them are listed in [NOTICE.md](NOTICE.md). The full license text is [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0).
 
-The files ported from [zai-org/ZCode](https://github.com/zai-org/ZCode) remain under Apache-2.0 with their original copyright; the full text is bundled at [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0), and [NOTICE.md](NOTICE.md) lists which files those are.
+The rest of this repository is MIT. See [LICENSE](LICENSE).
